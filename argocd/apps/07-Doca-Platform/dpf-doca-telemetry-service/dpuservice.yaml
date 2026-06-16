@@ -1,0 +1,83 @@
+apiVersion: svc.dpu.nvidia.com/v1alpha1
+kind: DPUService
+metadata:
+  name: doca-telemetry-service
+  namespace: dpf-operator-system
+spec:
+  helmChart:
+    source:
+      repoURL: https://helm.ngc.nvidia.com/nvidia/doca
+      chart: doca-telemetry
+      version: "1.23.4"
+    values:
+      # chart default 는 limits.memory=200Mi → OOMKill (exit 137).
+      # DPU(BF3) 는 32GB 중 22GB free, 여유롭게 잡음.
+      serviceDaemonSet:
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "2Gi"
+            cpu: "1"
+
+      configMapData:
+        # Phase 1A baseline: device-health providers only.
+        # 1B (boundary flow counter) 와 2 (Enforcer) 는 별도 DPUService.
+        providers: "sysfs,ethtool"
+
+        # Prometheus HTTP exporter — chart default 가 이미 enable=1 이라 별도 toggle
+        # 불필요하지만, 어느 port 에 listen 하는지 manifest 만 봐도 알도록 명시.
+        # (aggregator_providers 와 혼동 주의: prometheus_aggr 는 *다른 Prometheus
+        #  endpoint 를 polling 해서 모으는* 기능 — 우리 use case 와 무관)
+        prometheus:
+          enable: 1
+          protocol: "http"
+          host: "0.0.0.0"
+          port: 9189
+
+        general:
+          update: 1000
+          sync-time-limit: 10000
+          event-buffer-size: 65536
+          counter-buffer-size: 65536
+
+        # Fluent / Kafka / InfluxDB / Elasticsearch: Phase 1A 미사용
+        fluent:
+          forward:
+            enable: 0
+            port: 24224
+            host: "127.0.0.1"
+            tag: "doca_telemetry"
+          kafka:
+            enable: 0
+            brokers: "127.0.0.1:9092"
+            topics: "telemetry"
+            format: "json"
+          influxdb:
+            enable: 0
+            host: "127.0.0.1"
+            port: 8086
+            tag: "dts_measurement"
+          elasticsearch:
+            enable: 0
+            host: "127.0.0.1"
+            port: 9200
+            index: "dts"
+
+  serviceDaemonSet:
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 2
+    labels:
+      dpuservice.dpu.nvidia.com/name: doca-telemetry-service
+    annotations:
+      dpuservice.dpu.nvidia.com/name: doca-telemetry-service
+
+  configPorts:
+    serviceType: None
+    ports:
+      - name: httpserverport
+        port: 9189
+        protocol: TCP

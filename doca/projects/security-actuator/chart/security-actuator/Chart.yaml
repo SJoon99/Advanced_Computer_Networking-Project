@@ -1,0 +1,6 @@
+apiVersion: v2
+name: security-actuator
+description: DOCA Flow security actuator for DPU boundary enforcement proof
+type: application
+version: 0.1.17
+appVersion: "0.1.17"

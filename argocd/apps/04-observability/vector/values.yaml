@@ -1,0 +1,223 @@
+# ============================================================================
+# Vector (Helm chart) — DaemonSet, Hubble flow log → Loki
+# 본 연구의 observability pipeline 의 collector 역할
+#
+# 역할:
+#   - 각 host node 의 /var/run/cilium/hubble/events.log 를 tail
+#   - JSON 으로 parse → 의미 있는 field 추출
+#   - Loki 로 push (live tier)
+#   - Phase 2 진입 시 같은 stream 을 Iceberg 로도 분기 (S3 sink 추가)
+#
+# 본 환경의 위치:
+#   Cilium hubble export (host file)
+#       ↓ (file tail, hostPath mount)
+#   Vector DaemonSet (per node)
+#       ↓ (HTTP push, 본 chart 가 push 역할)
+#   Loki SingleBinary (Pod 1개, namespace=prometheus)
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# Role — Agent (DaemonSet)
+# ---------------------------------------------------------------------------
+# Vector 의 3 role:
+#   - Agent: DaemonSet, 각 node 에 1개씩 → host 의 file/socket 수집에 적합
+#   - Aggregator: StatefulSet, 중앙 집계 — Vector→Vector 다단 파이프라인용
+#   - Stateless-Aggregator: Deployment, 일반 receiver
+# 본 연구는 host file (Hubble) tail 이라 Agent 가 정답.
+# default 는 "Aggregator" 이므로 명시적 override 필수.
+role: "Agent"
+
+# ---------------------------------------------------------------------------
+# Workload 배치 — 모든 node 에서 동작 필요
+# ---------------------------------------------------------------------------
+tolerations:
+  # 모든 taint 를 tolerate — DPU node, GPU node, control-plane 등에서도 동작
+  # Hubble 은 Cilium agent 가 떠 있는 모든 node 에서 export 하므로 Vector 도 모든 node 필수
+  - operator: Exists
+
+# ---------------------------------------------------------------------------
+# Security context — Hubble file 읽기 위한 root 권한
+# ---------------------------------------------------------------------------
+# Cilium agent 가 emit 하는 /var/run/cilium/hubble/events.log 는 root:root 소유.
+# Vector 가 그 file 을 read 하려면 root 로 동작해야 함.
+# 더 깐깐히 가려면 hubble 그룹 sticky bit + supplementaryGroups 조합 가능하지만,
+# Cilium 의 file permission 이 그렇게 잘 설정되어 있지 않아 root 가 가장 단순.
+podSecurityContext:
+  runAsUser: 0
+  runAsGroup: 0
+  fsGroup: 0
+securityContext:
+  privileged: false
+  runAsUser: 0
+
+# ---------------------------------------------------------------------------
+# Hubble flow log 파일을 Vector pod 로 mount
+# ---------------------------------------------------------------------------
+# Cilium values 의 hubble.export.static.filePath: /var/run/cilium/hubble/events.log
+# 와 동일한 host directory 를 hostPath mount.
+extraVolumes:
+  - name: hubble-events
+    hostPath:
+      path: /var/run/cilium/hubble
+      type: Directory
+  - name: tetragon-events
+    hostPath:
+      path: /var/run/cilium/tetragon
+      type: Directory
+
+extraVolumeMounts:
+  - name: hubble-events
+    mountPath: /var/run/cilium/hubble
+    readOnly: true
+  - name: tetragon-events
+    mountPath: /var/run/cilium/tetragon
+    readOnly: true
+
+# ---------------------------------------------------------------------------
+# Vector 의 실제 데이터 파이프라인 (sources / transforms / sinks)
+# ---------------------------------------------------------------------------
+# customConfig 는 chart 의 default config 를 통째로 override.
+# Vector 의 config 모델: source → transform → sink (DAG).
+customConfig:
+  # Vector 의 내부 state directory (chart 가 emptyDir 로 mount)
+  data_dir: /vector-data-dir
+
+  # Vector 의 internal API (debugging 용)
+  api:
+    enabled: true
+    address: 127.0.0.1:8686
+    playground: false
+
+  # -------------------------------------------------------------------------
+  # Sources — 어디서 데이터를 가져오는가
+  # -------------------------------------------------------------------------
+  sources:
+    hubble:
+      type: file
+      # rotation backup (events-2026-*.log) 제외, 현재 active file 만 tail.
+      # backup 까지 포함하면 Vector restart 시 과거 100MB × N개를 다시 replay 해서
+      # Loki 에 429 폭증 + 중복 데이터 발생. live tier 목적상 backup 무시가 적합.
+      include:
+        - /var/run/cilium/hubble/events.log
+      # 새 record 만 처리 (restart 시 과거 데이터 replay 안 함).
+      # Vector 가 down 되었다 올라온 사이의 데이터는 손실되지만,
+      # live monitoring 목적상 이게 더 안정적 (Loki 부하 안 폭증).
+      read_from: end
+      # 1분 이상 안 바뀐 파일 무시 (rotation 직후 잠시 stale 한 파일 회피)
+      ignore_older_secs: 60
+
+    # Tetragon process / syscall event source (Hubble 와 동일 read 패턴).
+    # rotation backup (tetragon-2026-*.log) 제외, active file 만.
+    # Tetragon agent 가 /var/run/cilium/tetragon/tetragon.log 에 직접 emit.
+    tetragon:
+      type: file
+      include:
+        - /var/run/cilium/tetragon/tetragon.log
+      read_from: end
+      ignore_older_secs: 60
+
+  # -------------------------------------------------------------------------
+  # Transforms — 데이터 가공
+  # -------------------------------------------------------------------------
+  transforms:
+    parse_hubble:
+      type: remap
+      inputs: [hubble]
+      # VRL (Vector Remap Language) 로 JSON parse + 핵심 field 추출
+      # parse_json 실패 시 (! 연산) error 발생하지만 다음 record 로 진행
+      source: |
+        . = parse_json!(.message)
+        .source_namespace = .flow.source.namespace || "unknown"
+        .destination_namespace = .flow.destination.namespace || "unknown"
+        .verdict = .flow.verdict || "UNKNOWN"
+        .node = .node_name || "unknown"
+
+    # Tetragon process / syscall event — top-level field 이름으로 event type 구분
+    # (process_exec / process_exit / process_kprobe / process_tracepoint /
+    # process_uprobe / process_lsm). cardinality 통제용 label 만 추출,
+    # 나머지 detail (binary, pid, capability, pod metadata 등) 은 body 에 그대로 둠.
+    # NOTE: VRL 은 `else if` chain 미지원 → sequential `if` overwrite 패턴 사용.
+    # 각 event 는 하나의 type 필드만 가져 mutually exclusive 라 결과 동일.
+    parse_tetragon:
+      type: remap
+      inputs: [tetragon]
+      source: |
+        . = parse_json!(.message)
+        .event_type = "unknown"
+        if exists(.process_exec) { .event_type = "process_exec" }
+        if exists(.process_exit) { .event_type = "process_exit" }
+        if exists(.process_kprobe) { .event_type = "process_kprobe" }
+        if exists(.process_tracepoint) { .event_type = "process_tracepoint" }
+        if exists(.process_uprobe) { .event_type = "process_uprobe" }
+        if exists(.process_lsm) { .event_type = "process_lsm" }
+        .node = .node_name || "unknown"
+
+  # -------------------------------------------------------------------------
+  # Sinks — 어디로 보내는가
+  # -------------------------------------------------------------------------
+  sinks:
+    loki:
+      type: loki
+      inputs: [parse_hubble]
+      # Loki SingleBinary 의 service. cross-namespace 통신.
+      # http://<service>.<namespace>.svc:<port>
+      endpoint: http://loki.loki.svc:3100
+      encoding:
+        codec: json
+      # ----------------------------------------------------------------------
+      # Loki labels — cardinality 최소화
+      # ----------------------------------------------------------------------
+      # 원칙: label 은 query 의 1차 filter 용. cardinality 낮은 것만.
+      # 5-tuple / IP / pod 이름 같은 high-cardinality field 는 body 에 둠 (검색은 grep).
+      # 아래는 ~수십 개 조합 이내로 제한:
+      #   - source: "hubble" (고정 1개)
+      #   - node: 노드 4-10개
+      #   - verdict: FORWARDED / DROPPED / ERROR / AUDIT 4개
+      # → 총 cardinality ~ 노드수 × 4. Loki 가 권장하는 < 10K 시계열 내.
+      # NOTE: Vector chart 가 customConfig 를 Helm tpl 로 한번 더 parse 함.
+      # Vector 자체의 template syntax `{{ field }}` 를 Helm 이 해석하지 않도록
+      # backtick raw block 으로 escape 필요. 결과적으로 Vector 가 `{{ host }}` 그대로 받음.
+      labels:
+        source: hubble
+        node: "{{`{{ node }}`}}"
+        verdict: "{{`{{ verdict }}`}}"
+      # label 로 잡은 field 는 log body 에서 제거 (중복 방지)
+      remove_label_fields: true
+
+    # Tetragon 전용 sink — source label 분리 위해 별 sink (Hubble 와 동일 endpoint).
+    # cardinality: source(1) × node(N) × event_type(~6) ≈ 6N. Loki 권장 < 10K.
+    # process detail (binary / pid / capability / pod) 은 label X, body 안에 유지
+    # → LogQL 로 grep/match 가능 (예: |= "binary":"/usr/bin/curl").
+    loki_tetragon:
+      type: loki
+      inputs: [parse_tetragon]
+      endpoint: http://loki.loki.svc:3100
+      encoding:
+        codec: json
+      labels:
+        source: tetragon
+        node: "{{`{{ node }}`}}"
+        event_type: "{{`{{ event_type }}`}}"
+      remove_label_fields: true
+
+# ---------------------------------------------------------------------------
+# Resource 제한 — DaemonSet 의 안전장치
+# ---------------------------------------------------------------------------
+# Hubble flow rate 가 spike 했을 때 Vector 가 host 자원을 잠식하지 않도록.
+# 본 환경 (~4K flows/sec/node) 기준 100m CPU / 256Mi 면 충분. 모니터링 후 조정.
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# ---------------------------------------------------------------------------
+# Vector 자체 metric service 활성화
+# ---------------------------------------------------------------------------
+# Vector pod 의 :8686/metrics 가 자체 metric 노출. Prometheus 가 scrape 하면
+# events_in_total, events_out_total, buffer events 등 관측 가능.
+# 추후 scrape config 를 prometheus values.yaml 에 추가하면 됨.
+service:
+  enabled: true

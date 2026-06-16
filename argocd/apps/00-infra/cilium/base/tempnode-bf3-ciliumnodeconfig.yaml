@@ -1,0 +1,12 @@
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: tempnode-bf3-direct-routing
+  namespace: kube-system
+spec:
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: tempnode-bf3
+  defaults:
+    devices: br-dpu
+    direct-routing-device: br-dpu

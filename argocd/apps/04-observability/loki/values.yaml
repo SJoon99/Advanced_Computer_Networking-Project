@@ -1,0 +1,169 @@
+# ============================================================================
+# Loki v7.0.0 — SingleBinary mode
+# 본 연구의 Hubble flow log 의 live tier (1~7일 retention)
+#
+# 역할:
+#   - Hubble 의 per-flow record (5-tuple + identity + verdict + L7 metadata) 를
+#     검색 가능한 형태로 보관. Prometheus 가 cardinality 폭발로 못 담는 영역.
+#   - Vector DaemonSet 이 host 의 /var/run/cilium/hubble/events.log 를 tail 해서
+#     이 Loki 로 push.
+#   - Grafana Explore 에서 LogQL 로 즉시 query (예: {verdict="DROPPED"}).
+#
+# Phase 2 진입 시 같은 데이터를 Iceberg 로도 보내고, Loki 는 7일 hot tier 로 유지.
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# Deployment mode — SingleBinary
+# ---------------------------------------------------------------------------
+# Loki v7 의 default 는 SimpleScalable (read/write/backend 3개 deployment).
+# 본 환경은 4-node + Hubble ~4K flows/sec 정도 → microservice 분리 overkill.
+# SingleBinary 1개 Pod 가 ingester/distributor/querier/compactor 를 다 처리.
+# 추후 cardinality 가 폭발하면 같은 chart 에서 mode 만 바꿔서 scale-out 가능.
+deploymentMode: SingleBinary
+
+# ---------------------------------------------------------------------------
+# Loki 자체 config (loki.yaml 에 들어가는 내용)
+# ---------------------------------------------------------------------------
+loki:
+  # Multi-tenant 인증 비활성화 — single-tenant 환경.
+  # default: true (활성). 활성 시 모든 query 가 401, Vector push 도
+  # X-Scope-OrgID 헤더 필요 → 설정 복잡도 ↑. 본 연구 단계엔 불필요.
+  auth_enabled: false
+
+  commonConfig:
+    # Single replica 라 chunk 복제 의미 없음.
+    # default(3) 이면 ring 에 1개만 있어 "not enough replicas" 로 startup 실패.
+    replication_factor: 1
+
+  storage:
+    # Object storage (s3/gcs/azure) 대신 local PVC.
+    # default: s3 + bucketNames 가 비어있어 startup 실패.
+    # Phase 2 에서 Ceph S3 (objectstorage in 05-Lakehouse) 로 전환 검토.
+    type: filesystem
+
+  schemaConfig:
+    # Loki 의 chunk/index storage format 버전.
+    # default: {} (비어있음) → startup 실패. 명시 필수.
+    # tsdb v13 = Loki 3.x 의 권장 (이전 boltdb-shipper 보다 효율적, 압축률 ↑).
+    configs:
+      - from: "2024-04-01"   # 이 날짜 이후의 데이터는 이 schema 사용
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h        # index 파일을 하루 단위 생성 (retention 청소 단위)
+
+  limits_config:
+    # Hubble flow log retention — 안전 우선 임시 1시간만 보관.
+    # 실 ingest rate 7-8 MB/s × 3600 = ~27 GB/h raw → 압축 후 ~5-10 GB/h
+    # → 100 GB PVC 의 ~5-10% 만 사용 → 충분히 안전.
+    # 추후 (a) record 크기 줄이거나 (label drop) (b) Iceberg 장기 archive 도입 후
+    # retention 다시 늘릴 예정. 현재는 "데이터 폭증으로 PVC OOM" 회피 우선.
+    retention_period: 1h
+    # Rate limit — Hubble flow 의 실 부하 (~16 MB/s) 흡수 위해 default(4 MB/s) 의 8배.
+    # Vector 가 429 Too Many Requests 로 backlog 쌓이는 것 방지.
+    # 본 환경: ~4K flows/sec/node × 8 node × ~500 bytes ≈ 16 MB/s.
+    ingestion_rate_mb: 32
+    ingestion_burst_size_mb: 64
+    # Per-stream 도 비례 상향. cardinality 가 작아 한 stream 당 throughput 큼.
+    per_stream_rate_limit: 16M
+    per_stream_rate_limit_burst: 32M
+
+  # ---------------------------------------------------------------------------
+  # Compactor — retention 실제 deletion 수행
+  # ---------------------------------------------------------------------------
+  # limits_config.retention_period 만 설정하면 query 시간 제한일 뿐, 실제 chunk/index
+  # 파일은 삭제 안 됨 → PVC 계속 차오름.
+  # compactor 가 주기적 (10분 default) 으로 expired chunk 를 실제 deletion.
+  # SingleBinary 모드에선 compactor 가 같은 binary 안에서 실행됨 (별도 deployment X).
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+
+# ---------------------------------------------------------------------------
+# SingleBinary deployment 의 실제 spec
+# ---------------------------------------------------------------------------
+singleBinary:
+  # Pod 1개. default 는 0 (deploymentMode 가 SimpleScalable 이라서).
+  replicas: 1
+
+  # Loki 의 chunk/WAL/index 저장 PVC. Ceph block (hot pool).
+  persistence:
+    enabled: true
+    size: 100Gi           # ~14일치 여유 (4K flows/sec × 7일 + buffer).
+                          # retention 168h 와 맞춰서 조정 가능.
+    storageClass: rook-ceph-block-hot   # 기존 Ceph cluster 의 hot tier pool
+
+# ---------------------------------------------------------------------------
+# SimpleScalable 모드 컴포넌트들 — SingleBinary 에서는 모두 비활성
+# ---------------------------------------------------------------------------
+# chart default 가 SimpleScalable 인 만큼 이들이 replica >= 1 로 떠 있음.
+# 명시적으로 0 으로 안 끄면 SingleBinary 와 동시에 떠서 충돌 / 자원 낭비.
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+# ---------------------------------------------------------------------------
+# Memcached 캐시 — SingleBinary 소규모에 불필요
+# ---------------------------------------------------------------------------
+# default: 둘 다 enabled: true → memcached deployment 2개 + service 2개 추가.
+# 소규모에선 query 가 충분히 빠르고, 캐시 hit 도 낮아서 운영 복잡도만 늘어남.
+# 추후 query latency 가 문제될 때 활성화 검토.
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+
+# ---------------------------------------------------------------------------
+# Loki 자체 모니터링 / 카나리 / 테스트 — 모두 비활성
+# ---------------------------------------------------------------------------
+# - selfMonitoring: Loki 가 자기 log 를 자기에게 ship 하는 Grafana Agent.
+#     Vector 가 그 역할을 함 → 중복.
+# - dashboards/rules: ConfigMap 으로 Grafana dashboard / PrometheusRule 자동 생성.
+#     본 연구 단계엔 수동 관리. Phase 진행 후 필요 시 활성화.
+# - lokiCanary: Loki 의 데이터 손실 / latency 측정용 합성 트래픽 생성기.
+#     운영 중요도 높아질 때 활성화.
+# - test: helm test hook 용 pod. 불필요.
+monitoring:
+  selfMonitoring:
+    enabled: false
+    grafanaAgent:
+      installOperator: false
+  dashboards:
+    enabled: false
+  rules:
+    enabled: false
+
+lokiCanary:
+  enabled: false
+
+test:
+  enabled: false
+
+# ---------------------------------------------------------------------------
+# Bundled minio — 비활성
+# ---------------------------------------------------------------------------
+# chart 옵션으로 minio (S3 호환 object storage) 를 같이 deploy 할 수 있음.
+# 우리는 filesystem storage 라 불필요. 추후 S3 전환 시 Ceph object storage
+# (이미 05-Lakehouse 에 있음) 와 연결. 별도 minio 안 띄움.
+minio:
+  enabled: false
+
+# ---------------------------------------------------------------------------
+# Loki gateway (nginx) — 비활성
+# ---------------------------------------------------------------------------
+# chart default 가 enabled: true. SingleBinary 모드에서는 nginx gateway 가
+# Loki 의 read/write API 앞에 HTTP reverse proxy 로 동작.
+# 본 연구에선:
+#   - Vector → Loki push: 직접 `loki.prometheus.svc:3100` (gateway 우회)
+#   - Grafana → Loki query: datasource URL 도 직접 `loki.prometheus.svc:3100`
+# 즉 gateway 거칠 외부 클라이언트 없음.
+# 게다가 chart default 의 gateway nginx 가 resolver 를 `kube-dns.kube-system.svc`
+# 로 가짐. 본 cluster 는 coredns 사용 → resolver 못 찾아 CrashLoopBackOff.
+# 단순 비활성화로 해결.
+gateway:
+  enabled: false

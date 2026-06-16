@@ -1,0 +1,34 @@
+apiVersion: kamaji.clastix.io/v1alpha1
+kind: DataStore
+metadata:
+  name: default
+  namespace: dpf-operator-system
+spec:
+  driver: etcd
+  endpoints:
+    - kamaji-etcd-0.kamaji-etcd.dpf-operator-system.svc.cluster.local:2379
+    - kamaji-etcd-1.kamaji-etcd.dpf-operator-system.svc.cluster.local:2379
+    - kamaji-etcd-2.kamaji-etcd.dpf-operator-system.svc.cluster.local:2379
+  tlsConfig:
+    certificateAuthority:
+      certificate:
+        secretReference:
+          keyPath: ca.crt
+          name: kamaji-etcd-certs
+          namespace: dpf-operator-system
+      privateKey:
+        secretReference:
+          keyPath: ca.key
+          name: kamaji-etcd-certs
+          namespace: dpf-operator-system
+    clientCertificate:
+      certificate:
+        secretReference:
+          keyPath: tls.crt
+          name: kamaji-etcd-root-client-certs
+          namespace: dpf-operator-system
+      privateKey:
+        secretReference:
+          keyPath: tls.key
+          name: kamaji-etcd-root-client-certs
+          namespace: dpf-operator-system

@@ -1,0 +1,44 @@
+apiVersion: svc.dpu.nvidia.com/v1alpha1
+kind: DPUService
+metadata:
+  name: security-actuator
+  namespace: dpf-operator-system
+spec:
+  helmChart:
+    source:
+      repoURL: oci://10.34.25.12:80/doca
+      chart: security-actuator
+      version: "0.1.17"
+    values:
+      actuator:
+        # Safety default: package/build on DPU, but do not install datapath rule
+        # until explicitly enabled for a bounded live demo window.
+        enabled: false
+        srcIP: 10.34.20.4
+        dstIP: 66.241.125.232
+        dstPort: 443
+        durationSec: 24
+        requireHit: true
+        repPci: "0000:af:00.0"
+        telemetry:
+          enabled: false
+          ipcEnabled: false
+          fileEnabled: false
+          holdAfterRun: false
+          sourceId: security_actuator
+          sourceTag: dpu_security_actuator
+          flushIntervalMs: 1000
+          node: node4
+          cluster: sandbox
+        metrics:
+          textfile:
+            enabled: true
+            path: /run/security-actuator/metrics
+            httpPort: 9092
+          currentRunResetOnExit: true
+          currentRunResetDelaySec: 30
+  serviceDaemonSet:
+    labels:
+      dpuservice.dpu.nvidia.com/name: security-actuator
+    annotations:
+      dpuservice.dpu.nvidia.com/name: security-actuator

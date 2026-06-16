@@ -1,0 +1,197 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "security-actuator.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "security-actuator.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "security-actuator.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "security-actuator.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        checksum/source: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: actuator
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            privileged: true
+          env:
+            - name: ACTUATOR_ENABLED
+              value: {{ .Values.actuator.enabled | quote }}
+            - name: DPU_ACTUATOR_SRC_IP
+              value: {{ .Values.actuator.srcIP | quote }}
+            - name: DPU_ACTUATOR_DST_IP
+              value: {{ .Values.actuator.dstIP | quote }}
+            - name: DPU_ACTUATOR_DST_PORT
+              value: {{ .Values.actuator.dstPort | quote }}
+            - name: DPU_ACTUATOR_DURATION_SEC
+              value: {{ .Values.actuator.durationSec | quote }}
+            - name: DPU_ACTUATOR_REQUIRE_HIT
+              value: {{ .Values.actuator.requireHit | quote }}
+            - name: REP_PCI
+              value: {{ .Values.actuator.repPci | quote }}
+            - name: STATS_INTERVAL_US
+              value: {{ .Values.actuator.statsIntervalUs | quote }}
+            - name: FILE_PREFIX
+              value: {{ .Values.actuator.filePrefix | quote }}
+            - name: KEEP_ALIVE_AFTER_EXIT
+              value: {{ .Values.actuator.keepAliveAfterExit | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_ENABLE
+              value: {{ .Values.actuator.telemetry.enabled | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_PROMETHEUS_ENDPOINT
+              value: {{ .Values.actuator.telemetry.prometheusEndpoint | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_IPC_ENABLE
+              value: {{ .Values.actuator.telemetry.ipcEnabled | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_FILE_ENABLE
+              value: {{ .Values.actuator.telemetry.fileEnabled | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_HOLD_AFTER_RUN
+              value: {{ .Values.actuator.telemetry.holdAfterRun | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_SOURCE_ID
+              value: {{ .Values.actuator.telemetry.sourceId | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_SOURCE_TAG
+              value: {{ .Values.actuator.telemetry.sourceTag | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_FLUSH_INTERVAL_MS
+              value: {{ .Values.actuator.telemetry.flushIntervalMs | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_NODE
+              value: {{ .Values.actuator.telemetry.node | quote }}
+            - name: DPU_ACTUATOR_TELEMETRY_CLUSTER
+              value: {{ .Values.actuator.telemetry.cluster | quote }}
+            - name: DPU_ACTUATOR_TEXTFILE_METRICS_ENABLE
+              value: {{ .Values.actuator.metrics.textfile.enabled | quote }}
+            - name: DPU_ACTUATOR_TEXTFILE_METRICS_PATH
+              value: {{ .Values.actuator.metrics.textfile.path | quote }}
+            - name: DPU_ACTUATOR_CURRENT_RUN_RESET_ON_EXIT
+              value: {{ .Values.actuator.metrics.currentRunResetOnExit | quote }}
+            - name: DPU_ACTUATOR_CURRENT_RUN_RESET_DELAY_SEC
+              value: {{ .Values.actuator.metrics.currentRunResetDelaySec | quote }}
+            - name: METRICS_HTTP_PORT
+              value: {{ .Values.actuator.metrics.textfile.httpPort | quote }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.actuator.metrics.textfile.httpPort }}
+              protocol: TCP
+          command:
+            - /bin/bash
+            - -lc
+          args:
+            - |
+              set -euo pipefail
+              rm -rf /tmp/security-actuator-src /tmp/security-actuator-build
+              mkdir -p /tmp/security-actuator-src/dpu
+              cp -a /opt/security-actuator-src/dpu/. /tmp/security-actuator-src/dpu/
+              meson setup /tmp/security-actuator-build /tmp/security-actuator-src/dpu
+              ninja -C /tmp/security-actuator-build
+              ls -l /tmp/security-actuator-build/doca_security_actuator_v2
+              write_zero_metrics() {
+                labels="application=\"security_actuator\",node=\"${DPU_ACTUATOR_TELEMETRY_NODE}\",cluster=\"${DPU_ACTUATOR_TELEMETRY_CLUSTER}\",src_ip=\"${DPU_ACTUATOR_SRC_IP}\",dst_ip=\"${DPU_ACTUATOR_DST_IP}\",dst_port=\"${DPU_ACTUATOR_DST_PORT}\",proto=\"tcp\",action=\"drop\""
+                {
+                  printf '%s\n' '# HELP dpu_security_actuator_drop_packets_total Packets dropped by DPU security actuator'
+                  printf '%s\n' '# TYPE dpu_security_actuator_drop_packets_total counter'
+                  printf 'dpu_security_actuator_drop_packets_total{%s} 0\n' "${labels}"
+                  printf '%s\n' '# HELP dpu_security_actuator_drop_bytes_total Bytes dropped by DPU security actuator'
+                  printf '%s\n' '# TYPE dpu_security_actuator_drop_bytes_total counter'
+                  printf 'dpu_security_actuator_drop_bytes_total{%s} 0\n' "${labels}"
+                  printf '%s\n' '# HELP dpu_security_actuator_current_run_drop_packets Packets dropped by the current/last DPU actuator run'
+                  printf '%s\n' '# TYPE dpu_security_actuator_current_run_drop_packets gauge'
+                  printf 'dpu_security_actuator_current_run_drop_packets{%s} 0\n' "${labels}"
+                  printf '%s\n' '# HELP dpu_security_actuator_current_run_drop_bytes Bytes dropped by the current/last DPU actuator run'
+                  printf '%s\n' '# TYPE dpu_security_actuator_current_run_drop_bytes gauge'
+                  printf 'dpu_security_actuator_current_run_drop_bytes{%s} 0\n' "${labels}"
+                  printf '%s\n' '# HELP dpu_security_actuator_rule_enabled Whether the DPU security actuator rule is currently enabled'
+                  printf '%s\n' '# TYPE dpu_security_actuator_rule_enabled gauge'
+                  printf 'dpu_security_actuator_rule_enabled{%s} 0\n' "${labels}"
+                } > "${DPU_ACTUATOR_TEXTFILE_METRICS_PATH}"
+              }
+              if [[ "${DPU_ACTUATOR_TEXTFILE_METRICS_ENABLE}" == "true" ]]; then
+                mkdir -p "$(dirname "${DPU_ACTUATOR_TEXTFILE_METRICS_PATH}")"
+                write_zero_metrics
+                python3 - <<'PY' &
+              import os
+              from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+              
+              metrics_path = os.environ["DPU_ACTUATOR_TEXTFILE_METRICS_PATH"]
+              port = int(os.environ["METRICS_HTTP_PORT"])
+              
+              class MetricsHandler(BaseHTTPRequestHandler):
+                  def do_GET(self):
+                      if self.path != "/metrics":
+                          self.send_response(404)
+                          self.end_headers()
+                          return
+                      try:
+                          with open(metrics_path, "rb") as f:
+                              body = f.read()
+                      except FileNotFoundError:
+                          body = b""
+                      self.send_response(200)
+                      self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+                      self.send_header("Content-Length", str(len(body)))
+                      self.end_headers()
+                      self.wfile.write(body)
+              
+                  def log_message(self, fmt, *args):
+                      return
+              
+              ThreadingHTTPServer(("0.0.0.0", port), MetricsHandler).serve_forever()
+              PY
+                echo "security actuator text metrics endpoint listening on :${METRICS_HTTP_PORT}"
+              else
+                unset DPU_ACTUATOR_TEXTFILE_METRICS_PATH
+              fi
+              if [[ "${ACTUATOR_ENABLED}" != "true" ]]; then
+                echo "security actuator packaged and built; ACTUATOR_ENABLED=false, sleeping"
+                exec sleep infinity
+              fi
+              /tmp/security-actuator-build/doca_security_actuator_v2 \
+                -l 0-1 --file-prefix="${FILE_PREFIX}" --huge-dir=/mnt/huge -- \
+                -r "pci/${REP_PCI}" \
+                -i "${STATS_INTERVAL_US}" --log-level 50
+              if [[ "${KEEP_ALIVE_AFTER_EXIT}" == "true" ]]; then
+                exec sleep infinity
+              fi
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: source
+              mountPath: /opt/security-actuator-src/dpu
+            - name: hugepages-mnt
+              mountPath: /mnt/huge
+            - name: hugepages-dev
+              mountPath: /dev/hugepages
+            - name: dts-ipc-sockets
+              mountPath: /tmp/ipc_sockets
+            - name: dts-ipc-shm
+              mountPath: /dev/shm
+            - name: actuator-metrics
+              mountPath: /run/security-actuator
+      volumes:
+        - name: source
+          configMap:
+            name: {{ include "security-actuator.fullname" . }}-source
+        - name: hugepages-mnt
+          emptyDir:
+            medium: HugePages-2Mi
+        - name: hugepages-dev
+          emptyDir:
+            medium: HugePages-2Mi
+        - name: dts-ipc-sockets
+          hostPath:
+            path: /opt/mellanox/doca/services/telemetry/ipc_sockets
+            type: DirectoryOrCreate
+        - name: dts-ipc-shm
+          hostPath:
+            path: /dev/shm/telemetry
+            type: DirectoryOrCreate
+        - name: actuator-metrics
+          emptyDir: {}

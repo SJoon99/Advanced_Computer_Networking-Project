@@ -1,0 +1,223 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: security-actuator-demo-operator
+  namespace: security-lab
+data:
+  demo_controller.py: |-
+    #!/usr/bin/env python3
+    """Scenario-bound demo controller: Loki evidence -> DPUService actuator patch.
+
+    Scope:
+    - demo only, not a production security operator
+    - consumes Loki Hubble/Tetragon evidence
+    - converts scenario evidence into DPU-visible tuple
+    - patches the DPF DPUService for a bounded actuation window
+    """
+    import json
+    import os
+    import ssl
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    NS = os.getenv("POD_NAMESPACE", "security-lab")
+    ENABLED = os.getenv("DEMO_OPERATOR_ENABLED", "true").lower() == "true"
+    LOKI_URL = os.getenv("LOKI_URL", "http://loki.loki.svc.cluster.local:3100")
+    TETRAGON_QUERY = os.getenv(
+        "TETRAGON_QUERY",
+        '{source="tetragon"} |= "security-lab" |= "vuln-web/exfil"',
+    )
+    HUBBLE_QUERY = os.getenv(
+        "HUBBLE_QUERY",
+        '{source="hubble"} |= "66.241.125.232" |= "security-lab"',
+    )
+    DEFAULT_DPU_SRC_IP = os.getenv("DPU_VISIBLE_SRC_IP", "10.34.20.4")
+    DEFAULT_DST_IP = os.getenv("DEFAULT_DST_IP", "66.241.125.232")
+    DEFAULT_DST_PORT = int(os.getenv("DEFAULT_DST_PORT", "443"))
+    ACTUATION_DURATION_SEC = int(os.getenv("ACTUATION_DURATION_SEC", "90"))
+    RESET_DELAY_SEC = int(os.getenv("CURRENT_RUN_RESET_DELAY_SEC", "30"))
+    COOLDOWN_SEC = int(os.getenv("ACTUATION_COOLDOWN_SEC", "120"))
+    POLL_INTERVAL_SEC = int(os.getenv("POLL_INTERVAL_SEC", "5"))
+    LOOKBACK_SEC = int(os.getenv("LOOKBACK_SEC", "45"))
+    DPU_NS = os.getenv("DPU_SERVICE_NAMESPACE", "dpf-operator-system")
+    DPU_NAME = os.getenv("DPU_SERVICE_NAME", "security-actuator")
+    STATE_CM = os.getenv("STATE_CONFIGMAP", "security-actuator-demo-operator-state")
+
+    API = "https://kubernetes.default.svc"
+    TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+    CA_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+
+    def log(msg, **fields):
+        body = " ".join(f"{k}={v}" for k, v in sorted(fields.items()))
+        print(f"[security-actuator-demo-operator] {msg}" + (f" {body}" if body else ""), flush=True)
+
+    def token():
+        with open(TOKEN_PATH, "r", encoding="utf-8") as f:
+            return f.read().strip()
+
+    def kube_request(method, path, body=None, content_type="application/json"):
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        req = urllib.request.Request(API + path, data=data, method=method)
+        req.add_header("Authorization", f"Bearer {token()}")
+        if body is not None:
+            req.add_header("Content-Type", content_type)
+        ctx = ssl.create_default_context(cafile=CA_PATH)
+        try:
+            with urllib.request.urlopen(req, context=ctx, timeout=15) as resp:
+                raw = resp.read()
+                return json.loads(raw.decode("utf-8")) if raw else {}
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"kube API {method} {path} failed: {e.code} {raw}") from e
+
+    def get_state():
+        try:
+            obj = kube_request("GET", f"/api/v1/namespaces/{NS}/configmaps/{STATE_CM}")
+            return obj.get("data", {}) or {}
+        except Exception:
+            return {}
+
+    def put_state(data):
+        body = {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {"name": STATE_CM, "namespace": NS},
+            "data": {k: str(v) for k, v in data.items()},
+        }
+        try:
+            kube_request("PATCH", f"/api/v1/namespaces/{NS}/configmaps/{STATE_CM}", body, "application/merge-patch+json")
+        except Exception:
+            kube_request("POST", f"/api/v1/namespaces/{NS}/configmaps", body)
+
+    def query_loki(query, lookback_sec, limit=20):
+        now_ns = time.time_ns()
+        start_ns = now_ns - lookback_sec * 1_000_000_000
+        params = urllib.parse.urlencode({
+            "query": query,
+            "start": str(start_ns),
+            "end": str(now_ns),
+            "limit": str(limit),
+            "direction": "backward",
+        })
+        url = f"{LOKI_URL}/loki/api/v1/query_range?{params}"
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        if payload.get("status") != "success":
+            raise RuntimeError(f"Loki query failed: {payload}")
+        events = []
+        for stream in payload.get("data", {}).get("result", []):
+            for ts, line in stream.get("values", []):
+                events.append((int(ts), stream.get("stream", {}), line))
+        events.sort(key=lambda item: item[0], reverse=True)
+        return events
+
+    def latest_tetragon_signal():
+        for ts, stream, line in query_loki(TETRAGON_QUERY, LOOKBACK_SEC, 20):
+            if "security-lab" in line and "vuln-web/exfil" in line:
+                return ts, line[:300]
+        return None, None
+
+    def extract_tuple_from_hubble():
+        for ts, stream, line in query_loki(HUBBLE_QUERY, LOOKBACK_SEC, 50):
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            flow = event.get("flow", {})
+            ip = flow.get("IP", {})
+            l4 = flow.get("l4", {}).get("TCP", {})
+            dst_ip = ip.get("destination")
+            dst_port = l4.get("destination_port")
+            if dst_ip != DEFAULT_DST_IP or int(dst_port or 0) != DEFAULT_DST_PORT:
+                continue
+            src_ip = ip.get("source_xlated") or DEFAULT_DPU_SRC_IP
+            return {
+                "src_ip": src_ip,
+                "dst_ip": dst_ip,
+                "dst_port": int(dst_port),
+                "hubble_ts": ts,
+            }
+        return {
+            "src_ip": DEFAULT_DPU_SRC_IP,
+            "dst_ip": DEFAULT_DST_IP,
+            "dst_port": DEFAULT_DST_PORT,
+            "hubble_ts": 0,
+        }
+
+    def patch_actuator(enabled, flow_tuple=None):
+        actuator = {"enabled": bool(enabled)}
+        if flow_tuple:
+            actuator.update({
+                "srcIP": flow_tuple["src_ip"],
+                "dstIP": flow_tuple["dst_ip"],
+                "dstPort": int(flow_tuple["dst_port"]),
+                "durationSec": ACTUATION_DURATION_SEC,
+                "requireHit": False,
+            })
+        body = {"spec": {"helmChart": {"values": {"actuator": actuator}}}}
+        kube_request(
+            "PATCH",
+            f"/apis/svc.dpu.nvidia.com/v1alpha1/namespaces/{DPU_NS}/dpuservices/{DPU_NAME}",
+            body,
+            "application/merge-patch+json",
+        )
+        log("patched DPUService", enabled=enabled, tuple=flow_tuple or "preserve")
+
+    def main():
+        state = get_state()
+        if "started_ns" not in state:
+            state["started_ns"] = str(time.time_ns())
+            state["last_seen_tetragon_ns"] = state["started_ns"]
+            state["last_actuation_unix"] = "0"
+            put_state(state)
+            log("initialized state; old Loki evidence will be ignored", started_ns=state["started_ns"])
+
+        log("controller loop started", enabled=ENABLED, loki=LOKI_URL)
+        while True:
+            try:
+                if not ENABLED:
+                    log("disabled; sleeping")
+                    time.sleep(POLL_INTERVAL_SEC)
+                    continue
+
+                state = get_state()
+                last_seen = int(state.get("last_seen_tetragon_ns", state.get("started_ns", "0")))
+                last_actuation = float(state.get("last_actuation_unix", "0"))
+                signal_ts, signal_preview = latest_tetragon_signal()
+
+                if not signal_ts or signal_ts <= last_seen:
+                    time.sleep(POLL_INTERVAL_SEC)
+                    continue
+
+                state["last_seen_tetragon_ns"] = str(signal_ts)
+                put_state(state)
+
+                if time.time() - last_actuation < COOLDOWN_SEC:
+                    log("signal seen but cooldown active", signal_ts=signal_ts)
+                    time.sleep(POLL_INTERVAL_SEC)
+                    continue
+
+                flow_tuple = extract_tuple_from_hubble()
+                log("semantic evidence translated to DPU tuple", signal_ts=signal_ts, tuple=flow_tuple, preview=signal_preview)
+                patch_actuator(True, flow_tuple)
+                state["last_actuation_unix"] = str(time.time())
+                state["last_tuple"] = json.dumps(flow_tuple, sort_keys=True)
+                put_state(state)
+
+                hold = ACTUATION_DURATION_SEC + RESET_DELAY_SEC + 15
+                log("holding actuation window", seconds=hold)
+                time.sleep(hold)
+                patch_actuator(False)
+
+            except Exception as e:
+                log("loop error", error=repr(e))
+                try:
+                    patch_actuator(False)
+                except Exception as restore_error:
+                    log("restore failed", error=repr(restore_error))
+                time.sleep(POLL_INTERVAL_SEC)
+
+    if __name__ == "__main__":
+        main()

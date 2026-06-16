@@ -1,0 +1,139 @@
+MTU: 9150
+autoDirectNodeRoutes: false
+bandwidthManager:
+  bbr: false
+  enabled: false
+bgpControlPlane:
+  enabled: false
+bpf:
+  hostLegacyRouting: false
+  mapDynamicSizeRatio: 0.0025
+  masquerade: true
+  monitorAggregation: medium
+  preallocateMaps: false
+certgen:
+  image:
+    repository: quay.io/cilium/certgen
+    tag: v0.2.4
+cgroup:
+  autoMount:
+    enabled: true
+  hostRoot: /run/cilium/cgroupv2
+cluster:
+  id: 0
+  name: default
+cni:
+  exclusive: true
+  logFile: /var/run/cilium/cilium-cni.log
+debug:
+  enabled: false
+enableIPv4Masquerade: true
+enableIPv6Masquerade: true
+encryption:
+  enabled: false
+envoy:
+  image:
+    repository: quay.io/cilium/cilium-envoy
+    tag: v1.34.10-1762597008-ff7ae7d623be00078865cff1b0672cc5d9bfc6d5
+extraArgs: []
+extraConfig: {}
+extraVolumeMounts: []
+extraVolumes: []
+gatewayAPI:
+  enabled: false
+healthPort: 9879
+hostFirewall:
+  enabled: false
+hubble:
+  enabled: true
+  export:
+    dynamic:
+      config:
+        content:
+        - excludeFilters: []
+          fieldMask: []
+          filePath: /var/run/cilium/hubble/events.log
+          includeFilters: []
+          name: all
+      enabled: false
+    static: # Hubble의 관측 데이터를 파일로 내보내는 기능. 대규모 클러스터에서 Hubble의 관측 데이터를 중앙집중식으로 수집하고 쿼리할 수 있도록 하는 컴포넌트
+      enabled: true
+      filePath: /var/run/cilium/hubble/events.log
+      fileMaxBackups: 5
+      fileMaxSizeMb: 100 # 로그 파일이 100MB에 도달하면 새 파일로 롤오버되고, 최대 5개의 백업 파일이 유지됩니다.
+  metrics:
+    enabled: 
+      - dns
+      - drop
+      - flow
+      - icmp
+      - l7
+      - port-distribution
+      - tcp
+      - udp
+      - http
+  peerService:
+    clusterDomain: cluster.local
+  # Hubble Relay는 대규모 클러스터에서 Hubble의 관측 데이터를 중앙집중식으로 수집하고 쿼리할 수 있도록 하는 컴포넌트
+  relay: 
+    enabled: true
+    image:
+      repository: quay.io/cilium/hubble-relay
+      tag: v1.18.5
+  ui:
+    backend:
+      image:
+        repository: quay.io/cilium/hubble-ui-backend
+        tag: v0.13.3
+    enabled: true
+    frontend:
+      image:
+        repository: quay.io/cilium/hubble-ui
+        tag: v0.13.3
+    service:
+      type: LoadBalancer
+      annotations:
+        io.cilium/lb-ipam-pool: "lb-pool-local"
+identityAllocationMode: crd
+image:
+  repository: quay.io/cilium/cilium
+  tag: v1.18.5
+ipMasqAgent:
+  enabled: false
+ipam:
+  mode: cluster-pool
+  operator:
+    clusterPoolIPv4MaskSize: 24
+    clusterPoolIPv4PodCIDRList:
+    - 10.233.64.0/18
+    clusterPoolIPv6MaskSize: 120
+    clusterPoolIPv6PodCIDRList:
+    - fd85:ee78:d8a6:8607::1:0000/112
+ipv4:
+  enabled: true
+ipv4NativeRoutingCIDR: null
+ipv6:
+  enabled: false
+ipv6NativeRoutingCIDR: null
+k8sServiceHost: 10.34.20.3
+k8sServicePort: 6443
+kubeProxyReplacement: true
+l2announcements:
+  enabled: true
+loadBalancer:
+  mode: snat
+egressGateway: # 클러스터 외부로 나가는 트래픽을 처리하는 컴포넌트
+  enabled: true
+operator:
+  extraArgs: []
+  extraVolumeMounts: []
+  extraVolumes: []
+  image:
+    repository: quay.io/cilium/operator
+    tag: v1.18.5
+  replicas: 2
+  tolerations:
+  - operator: Exists
+policyAuditMode: false
+routingMode: tunnel
+tunnelProtocol: vxlan

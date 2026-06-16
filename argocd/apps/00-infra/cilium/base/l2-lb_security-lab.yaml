@@ -1,0 +1,13 @@
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: l2-lb-security-lab
+spec:
+  loadBalancerIPs: true
+  externalIPs: true
+  serviceSelector:
+    matchLabels:
+      security-lab-ingress: "true"
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: tempnode-bf3

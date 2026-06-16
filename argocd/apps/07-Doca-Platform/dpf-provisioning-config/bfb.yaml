@@ -1,0 +1,9 @@
+apiVersion: provisioning.dpu.nvidia.com/v1alpha1
+kind: BFB
+metadata:
+  name: bf-bundle-3-2-0
+  namespace: dpf-operator-system
+spec:
+  # Ceph RGW에 업로드된 BFB 파일
+  # 실제 파일: bf-bundle-3.2.0-113_25.10_ubuntu-24.04_64k_prod.bfb (1.5GB)
+  url: http://10.233.37.8:80/bfb/bf-bundle-3.2.0-113_25.10_ubuntu-24.04_64k_prod.bfb

@@ -1,0 +1,90 @@
+# ============================================================================
+# Tetragon — Cilium 의 process / syscall 단위 보안 관측 도구
+# 본 연구의 host 측 Network Deep Observability 의 두 번째 축 (Hubble 의 짝).
+#
+# 역할:
+#   - process_exec / process_exit / kprobe (tcp_connect 등) / tracepoint event 를
+#     host kernel level eBPF hook 으로 수집 → JSON file 로 emit
+#   - 같은 04-observability 의 Vector DaemonSet 이 그 file 을 tail → Loki push
+#     (Hubble 와 동일 패턴, source label 만 다름)
+#   - Hubble flow + Tetragon process event 를 Loki 에서 timeline join →
+#     "어느 process 가 이 flow 를 만들었나" 답 가능
+#
+# 데이터 흐름:
+#   /var/run/cilium/tetragon/tetragon.log   (host file, root:root, 600)
+#       ↓ (file tail, hostPath mount)
+#   Vector DaemonSet (vector ns)
+#       ↓ (HTTP push)
+#   Loki SingleBinary (loki ns)
+#       ↓ (LogQL: {source="tetragon"})
+#   Operator / Grafana
+#
+# 본 file 은 chart default override-only. 명시 안 한 key 는 chart 의 default
+# 그대로 사용 (loki / vector values.yaml 과 동일 패턴).
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# Fluentd sidecar 비활성
+# ---------------------------------------------------------------------------
+# chart default `export.mode: "stdout"` = fluentd sidecar 를 띄워서 tetragon
+# agent 가 emit 한 file 을 다시 stdout 으로 pipe (kubectl logs 로 보기 위함).
+# 본 architecture 는 Vector DaemonSet 이 host 의 file 을 직접 tail 하므로 sidecar
+# 가 중복 역할. 비활성으로:
+#   - per-node fluentd container 1개 + extra emptyDir 제거 → resource 절감
+#   - 같은 데이터를 두 channel (stdout + file) 로 보내는 일관성 깨짐 방지
+# Tetragon agent 의 file emit 자체는 그대로 유지됨 (`exportFilename`).
+export:
+  mode: ""
+
+# ---------------------------------------------------------------------------
+# Tetragon agent — 보안적으로 critical 한 metadata 활성화
+# ---------------------------------------------------------------------------
+tetragon:
+  # capability event 활성화 — chart default false.
+  # process 가 어떤 Linux capability 를 들고 있는지 (CAP_NET_ADMIN, CAP_SYS_ADMIN
+  # 등) 가 event 에 부착됨. 본 연구에서:
+  #   - privilege escalation (root 획득) 탐지
+  #   - cap_net_admin 으로 raw socket / iptables 조작 탐지
+  #   - container escape 시도의 capability 패턴 탐지
+  # process → flow causality 분석 (어떤 권한의 process 가 이 flow 를 만들었나)
+  # 의 핵심 input. volume 영향 작음 (event 당 metadata 추가).
+  enableProcessCred: true
+
+  # network namespace event 활성화 — chart default false.
+  # process 의 network namespace ID + 변화 event 가 부착됨. 본 연구에서:
+  #   - container escape 시 host netns 로의 swap 탐지 (보안 critical)
+  #   - sidecar / init container 의 netns 공유 패턴 검증
+  #   - host network mode pod 의 명시적 식별
+  # Hubble flow 의 packet 이 어느 netns 에서 originate 했는지와 join 가능 →
+  # "어느 process 가 어느 netns 에서 어느 flow 를 만들었나" 의 정확한 attribution.
+  enableProcessNs: true
+
+# ---------------------------------------------------------------------------
+# 나머지는 chart default 가 우리 의도와 일치해서 명시 override 불필요:
+#
+#   exportDirectory:                /var/run/cilium/tetragon
+#                        → Vector hostPath mount path 와 일치 (vector/values.yaml)
+#   tetragon.exportFilename:        tetragon.log
+#   tetragon.exportFilePerm:        "600"
+#                        → Vector 가 root 로 동작 → 읽기 OK
+#   tetragon.exportFileMaxSizeMB:   10
+#                        → Hubble 의 100 보다 작게 시작. 운영 후 조정.
+#   tetragon.exportFileMaxBackups:  5
+#   tetragon.exportRateLimit:       -1
+#                        → 제한 없음. Loki 부하 발생 시 조정.
+#   tetragon.exportAllowList:       PROCESS_EXEC, EXIT, KPROBE, UPROBE,
+#                                   TRACEPOINT, LSM
+#                        → 향후 network event (tcp_connect 등) 가 필요해지면 별도
+#                          TracingPolicy CRD 로 추가. KPROBE / TRACEPOINT 가 이미
+#                          allowlist 안에 있어 그 event 들이 자동 통과.
+#   tetragon.exportDenyList:        health_check + ["", cilium, kube-system] ns
+#                        → noise 제거. 단 host network ns 의 event 가 필요해지면
+#                          deny 범위 좁혀야 함.
+#   tetragon.enableK8sAPI:          true
+#                        → pod metadata (namespace, name, labels) 자동 부착.
+#                          Hubble flow 와 join 할 때 이 metadata 가 join key 후보.
+#   tetragonOperator.enabled:       true
+#                        → TracingPolicy CRD 처리. 향후 network event 추가용.
+#   hostNetwork:                    true                   (Tetragon 동작 필수)
+#   tolerations:                    [- operator: Exists]   (모든 node 에 배포)
+# ---------------------------------------------------------------------------

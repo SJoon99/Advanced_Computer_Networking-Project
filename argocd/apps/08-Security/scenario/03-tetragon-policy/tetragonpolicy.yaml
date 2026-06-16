@@ -1,0 +1,41 @@
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: security-lab-exfil-runtime
+  namespace: security-lab
+spec:
+  kprobes:
+  - call: "sys_execve"
+    syscall: true
+    message: "security-lab scenario process execution"
+    tags:
+    - security-lab
+    - exfil-scenario
+    args:
+    - index: 0
+      type: "string"
+      label: "binary"
+    selectors:
+    - matchBinaries:
+      - operator: In
+        values:
+        - "/usr/bin/curl"
+        - "/bin/dd"
+        - "/usr/local/bin/python"
+
+  - call: "sys_connect"
+    syscall: true
+    message: "security-lab scenario network connection"
+    tags:
+    - security-lab
+    - exfil-scenario
+    args:
+    - index: 0
+      type: "sockaddr"
+      label: "destination"
+    selectors:
+    - matchBinaries:
+      - operator: In
+        values:
+        - "/usr/bin/curl"
+        - "/usr/local/bin/python"

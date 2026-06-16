@@ -1,0 +1,183 @@
+argo:
+  namespace: argocd
+  project: default
+  server: https://kubernetes.default.svc
+  sourceRepo:
+    url: https://github.com/SJoon99/Advanced_Computer_Networking-Project.git
+    branch: main
+
+# 설치 순서: kamaji(3) → kamaji-datastore(4)
+#            → maintenance-operator(5) → dpf-node-label(6) / dpf-argocd-bootstrap(6)
+#            → dpf-operator(7) → dpf-provisioning-config(8)
+#            → dpf-provisioning-dpucluster(9) → dpf-argocd-cluster-registration(10)
+#            → dpf-provisioning-dpuset(11)
+# kamaji-datastore는 kamaji Healthy 후 별도 Application으로 Datastore CR 생성 (webhook 데드락 방지)
+# dpf-provisioning-config: DPFOperatorConfig + BFB PVC + BFB CR + DPUFlavor
+# dpf-provisioning-dpucluster: DPU가 조인할 Kamaji 기반 DPU control plane
+# dpf-provisioning-dpuset: DPUSet (BFB 다운로드 완료 + DPUCluster 준비 후 온보딩 트리거)
+applications:
+  kamaji:
+    enabled: true
+    namespace: dpf-operator-system
+    syncWave: "3"
+    source:
+      chart: kamaji
+      repoURL: oci://ghcr.io/nvidia/charts/kamaji
+      targetRevision: 1.2.0
+      helm:
+        valueFiles:
+          - argocd/apps/07-Doca-Platform/kamaji/values.yaml
+    syncOptions:
+      - ServerSideApply=true
+    ignoreDifferences:
+      - group: apps
+        kind: StatefulSet
+        name: kamaji-etcd
+        namespace: dpf-operator-system
+        jsonPointers:
+          - /spec/persistentVolumeClaimRetentionPolicy
+          - /spec/podManagementPolicy
+          - /spec/revisionHistoryLimit
+          - /spec/template/metadata/annotations
+          - /spec/template/spec/containers/0/env/0/valueFrom/fieldRef/apiVersion
+          - /spec/template/spec/containers/0/env/1/valueFrom/fieldRef/apiVersion
+          - /spec/template/spec/containers/0/ports/0/protocol
+          - /spec/template/spec/containers/0/ports/1/protocol
+          - /spec/template/spec/containers/0/ports/2/protocol
+          - /spec/template/spec/containers/0/resources
+          - /spec/template/spec/containers/0/securityContext
+          - /spec/template/spec/containers/0/terminationMessagePath
+          - /spec/template/spec/containers/0/terminationMessagePolicy
+          - /spec/template/spec/dnsPolicy
+          - /spec/template/spec/restartPolicy
+          - /spec/template/spec/schedulerName
+          - /spec/template/spec/securityContext
+          - /spec/template/spec/terminationGracePeriodSeconds
+          - /spec/template/spec/volumes/0/secret/defaultMode
+          - /spec/updateStrategy
+          - /spec/volumeClaimTemplates/0/spec/volumeMode
+          - /spec/volumeClaimTemplates/0/status
+
+  kamaji-datastore:
+    enabled: true
+    namespace: dpf-operator-system
+    syncWave: "4"
+    source:
+      path: argocd/apps/07-Doca-Platform/kamaji-datastore
+
+  maintenance-operator:
+    enabled: true
+    namespace: dpf-operator-system
+    syncWave: "5"
+    source:
+      chart: maintenance-operator-chart
+      repoURL: oci://ghcr.io/mellanox/maintenance-operator-chart
+      targetRevision: 0.3.0
+      helm:
+        valueFiles:
+          - argocd/apps/07-Doca-Platform/maintenance-operator/values.yaml
+    syncOptions:
+      - Replace=true
+
+  dpf-node-label:
+    enabled: true
+    namespace: dpf-operator-system
+    syncWave: "6"
+    source:
+      path: argocd/apps/07-Doca-Platform/node-label-bf3
+
+  dpf-argocd-bootstrap:
+    enabled: true
+    namespace: argocd
+    syncWave: "6"
+    source:
+      path: argocd/apps/07-Doca-Platform/dpf-argocd-bootstrap
+
+  dpf-operator:
+    enabled: true
+    namespace: dpf-operator-system
+    syncWave: "7"
+    source:
+      externalPath: deploy/charts/dpf-operator
+      repoURL: https://github.com/SJoon99/doca-platform.git
+      targetRevision: public-main
+      helm:
+        valueFiles:
+          - argocd/apps/07-Doca-Platform/dpf-operator/values.yaml
+    syncOptions:
+      - ServerSideApply=true
+      - Replace=true
+
+  dpf-provisioning-config:
+    enabled: true
+    namespace: dpf-operator-system
+    syncWave: "8"
+    source:
+      path: argocd/apps/07-Doca-Platform/dpf-provisioning-config
+
+  dpf-provisioning-dpucluster:
+    enabled: true
+    namespace: dpu-cplane-tenant1
+    syncWave: "9"
+    source:
+      path: argocd/apps/07-Doca-Platform/dpf-provisioning-dpucluster
+
+
+  dpf-argocd-cluster-registration:
+    enabled: true
+    namespace: argocd
+    syncWave: "10"
+    source:
+      path: argocd/apps/07-Doca-Platform/dpf-argocd-cluster-registration
+    syncOptions:
+      - Replace=true
+
+  dpf-provisioning-dpuset:
+    enabled: true
+    namespace: dpf-operator-system
+    syncWave: "11"
+    source:
+      path: argocd/apps/07-Doca-Platform/dpf-provisioning-dpuset
+
+  dpf-doca-dev:
+    enabled: true
+    namespace: doca-dev
+    syncWave: "12"
+    source:
+      path: argocd/apps/07-Doca-Platform/dpf-doca-dev
+    syncOptions:
+      - CreateNamespace=true
+
+  # Phase 1A — DTS baseline observability (device health).
+  # 산출물 = 본 entry 가 가리키는 dpf-doca-telemetry-service/dpuservice.yaml.
+  # 본 dir 의 README 에 검증 방법 / override 이유.
+  dpf-doca-telemetry-service:
+    enabled: true
+    namespace: dpf-operator-system
+    syncWave: "13"
+    source:
+      path: argocd/apps/07-Doca-Platform/dpf-doca-telemetry-service
+    syncOptions:
+      - CreateNamespace=true
+
+
+  dpf-security-actuator:
+    enabled: true
+    namespace: dpf-operator-system
+    syncWave: "14"
+    source:
+      path: argocd/apps/07-Doca-Platform/dpf-security-actuator
+    syncOptions:
+      - CreateNamespace=true
+    ignoreDifferences:
+      - group: svc.dpu.nvidia.com
+        kind: DPUService
+        name: security-actuator
+        namespace: dpf-operator-system
+        jsonPointers:
+          - /spec/helmChart/values/actuator/enabled
+          - /spec/helmChart/values/actuator/srcIP
+          - /spec/helmChart/values/actuator/dstIP
+          - /spec/helmChart/values/actuator/dstPort
+          - /spec/helmChart/values/actuator/durationSec
+          - /spec/helmChart/values/actuator/requireHit

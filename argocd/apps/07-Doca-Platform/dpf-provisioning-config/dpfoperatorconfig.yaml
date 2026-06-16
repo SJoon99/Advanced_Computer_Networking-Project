@@ -1,0 +1,26 @@
+apiVersion: operator.dpu.nvidia.com/v1alpha1
+kind: DPFOperatorConfig
+metadata:
+  name: dpfoperatorconfig
+  namespace: dpf-operator-system
+spec:
+  overrides:
+    argoCDNamespace: argocd
+  provisioningController:
+    bfbPVCName: bfb-pvc
+    replicas: 1
+    registry:
+      address: http://10.34.20.3:30833
+    maxUnavailableDPUNodes: 1
+  kamajiClusterManager: {}   # Kamaji 활성화 (기본값)
+  networking:
+    controlPlaneMTU: 1500   # 관리 네트워크 (Kamaji, kubelet 통신)
+    highSpeedMTU: 9000      # 고속 인터페이스 (p0/p1) — Jumbo Frame
+  # OVS service chain stack 비활성화 — host는 Cilium, DPU tenant는 flannel.
+  # OVS 기반 traffic offload/SFC를 쓰지 않으므로 cniInstaller/ovsCNI/sfcController 모두 불필요.
+  cniInstaller:
+    disable: true
+  ovsCNI:
+    disable: true
+  sfcController:
+    disable: true

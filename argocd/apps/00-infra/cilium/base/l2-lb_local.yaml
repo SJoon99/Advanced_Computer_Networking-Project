@@ -1,0 +1,28 @@
+# lb-pool.yaml
+apiVersion: cilium.io/v2alpha1
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: lb-pool-local
+spec:
+  blocks:
+  - cidr: 10.34.25.0/24 # 10.34.25.0 ~ 10.34.25.255
+---
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: l2-lb
+spec:
+  loadBalancerIPs: true
+  externalIPs: true
+  # advertiser는 lb-advertise=true 라벨이 붙은 노드만. node4/node5(HA).
+  # 라벨이 없는 노드는 ARP race 후보에서 제외 → kube-ipvs0 잔재로 인한
+  # 이상 advertiser 선출 가능성 차단. 자세한 배경은
+  # doca/docs/troubleshooting/external-lb-body-blackhole.md 참고.
+  serviceSelector:
+    matchExpressions:
+    - key: security-lab-ingress
+      operator: NotIn
+      values: ["true"]
+  nodeSelector:
+    matchLabels:
+      lb-advertise: "true"

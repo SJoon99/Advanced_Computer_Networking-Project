@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: doca-platform-project-dpu
+  namespace: argocd
+  labels:
+    dpu.nvidia.com/component: dpuservice-manager
+spec:
+  description: Installing DPU Services into the DPU control-plane cluster
+  sourceRepos:
+    - "*"
+  destinations:
+    - name: dpu-cplane-tenant1
+      namespace: "*"
+  sourceNamespaces:
+    - dpf-operator-system
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources: {}

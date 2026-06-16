@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: dpf-node-label-bf3
+  namespace: dpf-operator-system
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  template:
+    spec:
+      serviceAccountName: dpf-node-labeler
+      restartPolicy: OnFailure
+      containers:
+        - name: labeler
+          image: bitnami/kubectl:latest
+          command:
+            - kubectl
+            - label
+            - node
+            - tempnode-bf3
+            - feature.node.kubernetes.io/dpu-enabled=true
+            - --overwrite

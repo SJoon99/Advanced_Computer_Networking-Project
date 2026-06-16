@@ -1,0 +1,75 @@
+{{- range $name, $app := .Values.applications }}
+  {{- if $app.enabled }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Values.argo.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "{{ $app.syncWave }}"
+spec:
+  project: {{ $.Values.argo.project }}
+  {{- if $app.source.chart }}
+  # CASE 1: Helm 차트 소스 (외부 Helm/OCI 레지스트리 + Advanced_Computer_Networking-Project values)
+  sources:
+    - repoURL: {{ $app.source.repoURL }}
+      chart: {{ $app.source.chart }}
+      targetRevision: {{ $app.source.targetRevision }}
+      helm:
+        releaseName: {{ $name }}
+        valueFiles:
+        {{- range $path := $app.source.helm.valueFiles }}
+        - $values/{{ $path }}
+        {{- end }}
+    - repoURL: {{ $.Values.argo.sourceRepo.url }}
+      targetRevision: {{ $.Values.argo.sourceRepo.branch }}
+      ref: values
+  {{- else if $app.source.externalPath }}
+  # CASE 2: 외부 Git 레포 Helm 차트 + Advanced_Computer_Networking-Project values
+  sources:
+    - repoURL: {{ $app.source.repoURL }}
+      targetRevision: {{ $app.source.targetRevision }}
+      path: {{ $app.source.externalPath }}
+      helm:
+        releaseName: {{ $name }}
+        valueFiles:
+        {{- range $path := $app.source.helm.valueFiles }}
+        - $values/{{ $path }}
+        {{- end }}
+    - repoURL: {{ $.Values.argo.sourceRepo.url }}
+      targetRevision: {{ $.Values.argo.sourceRepo.branch }}
+      ref: values
+  {{- else if $app.source.path }}
+  # CASE 3: 일반 Manifest 또는 Kustomize
+  source:
+    repoURL: {{ $.Values.argo.sourceRepo.url }}
+    path: {{ $app.source.path }}
+    targetRevision: {{ $.Values.argo.sourceRepo.branch }}
+    {{- if $app.source.kustomize }}
+    kustomize:
+{{ toYaml $app.source.kustomize | indent 6 }}
+    {{- end }}
+  {{- end }}
+
+  destination:
+    server: {{ $.Values.argo.server }}
+    namespace: {{ $app.namespace }}
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      {{- if $app.syncOptions }}
+      {{- range $option := $app.syncOptions }}
+      - {{ $option }}
+      {{- end }}
+      {{- end }}
+  {{- if $app.ignoreDifferences }}
+  ignoreDifferences:
+{{ toYaml $app.ignoreDifferences | indent 4 }}
+  {{- end }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,302 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: deep-observability-dashboard
+  namespace: grafana
+  labels:
+    grafana_dashboard: '1'
+data:
+  deep-observability.json: "{\n  \"annotations\": {\n    \"list\": [\n      {\n  \
+    \      \"builtIn\": 1,\n        \"datasource\": {\n          \"type\": \"grafana\"\
+    ,\n          \"uid\": \"-- Grafana --\"\n        },\n        \"enable\": true,\n\
+    \        \"hide\": true,\n        \"iconColor\": \"rgba(0, 211, 255, 1)\",\n \
+    \       \"name\": \"Annotations & Alerts\",\n        \"type\": \"dashboard\"\n\
+    \      }\n    ]\n  },\n  \"editable\": true,\n  \"fiscalYearStartMonth\": 0,\n\
+    \  \"graphTooltip\": 1,\n  \"links\": [],\n  \"refresh\": \"30s\",\n  \"schemaVersion\"\
+    : 39,\n  \"tags\": [\n    \"deep-observability\",\n    \"hubble\",\n    \"scenario\"\
+    ,\n    \"security\",\n    \"security-lab\",\n    \"tetragon\",\n    \"dpu\"\n\
+    \  ],\n  \"templating\": {\n    \"list\": [\n      {\n        \"name\": \"node\"\
+    ,\n        \"label\": \"Node\",\n        \"type\": \"query\",\n        \"datasource\"\
+    : {\n          \"type\": \"prometheus\",\n          \"uid\": \"prometheus\"\n\
+    \        },\n        \"definition\": \"label_values(hubble_drop_total, node)\"\
+    ,\n        \"query\": {\n          \"qryType\": 1,\n          \"query\": \"label_values(hubble_drop_total,\
+    \ node)\",\n          \"refId\": \"node\"\n        },\n        \"refresh\": 2,\n\
+    \        \"includeAll\": false,\n        \"multi\": false,\n        \"sort\":\
+    \ 1,\n        \"current\": {}\n      },\n      {\n        \"name\": \"pod\",\n\
+    \        \"label\": \"Filter substring (namespace=양쪽 매칭 / pod명=tetragon만)\",\n\
+    \        \"type\": \"textbox\",\n        \"query\": \"\",\n        \"current\"\
+    : {\n          \"text\": \"\",\n          \"value\": \"\"\n        }\n      },\n\
+    \      {\n        \"name\": \"scenario_pod\",\n        \"label\": \"Scenario pod\
+    \ filter\",\n        \"type\": \"textbox\",\n        \"query\": \"\",\n      \
+    \  \"current\": {\n          \"text\": \"vuln-web\",\n          \"value\": \"\
+    vuln-web\"\n        }\n      },\n      {\n        \"name\": \"scenario_external_ip\"\
+    ,\n        \"label\": \"External receiver IP filter\",\n        \"type\": \"textbox\"\
+    ,\n        \"query\": \"\",\n        \"current\": {\n          \"text\": \"66.241.125.232\"\
+    ,\n          \"value\": \"66.241.125.232\"\n        }\n      }\n    ]\n  },\n\
+    \  \"time\": {\n    \"from\": \"now-1h\",\n    \"to\": \"now\"\n  },\n  \"title\"\
+    : \"Deep Observability — Hubble × Tetragon\",\n  \"uid\": \"deep-observability\"\
+    ,\n  \"panels\": [\n    {\n      \"id\": 1,\n      \"title\": \"Hubble — flow\
+    \ rate (total)\",\n      \"type\": \"stat\",\n      \"datasource\": {\n      \
+    \  \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n    \
+    \  \"gridPos\": {\n        \"h\": 4,\n        \"w\": 6,\n        \"x\": 0,\n \
+    \       \"y\": 0\n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n\
+    \          \"unit\": \"reqps\"\n        },\n        \"overrides\": []\n      },\n\
+    \      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"datasource\"\
+    : {\n            \"type\": \"prometheus\",\n            \"uid\": \"prometheus\"\
+    \n          },\n          \"expr\": \"sum(rate(hubble_flows_processed_total[5m]))\"\
+    \n        }\n      ]\n    },\n    {\n      \"id\": 2,\n      \"title\": \"Hubble\
+    \ — drop rate (total)\",\n      \"type\": \"stat\",\n      \"datasource\": {\n\
+    \        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n\
+    \      \"gridPos\": {\n        \"h\": 4,\n        \"w\": 6,\n        \"x\": 6,\n\
+    \        \"y\": 0\n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n\
+    \          \"unit\": \"reqps\"\n        },\n        \"overrides\": []\n      },\n\
+    \      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"datasource\"\
+    : {\n            \"type\": \"prometheus\",\n            \"uid\": \"prometheus\"\
+    \n          },\n          \"expr\": \"sum(rate(hubble_drop_total[5m]))\"\n   \
+    \     }\n      ]\n    },\n    {\n      \"id\": 3,\n      \"title\": \"Tetragon\
+    \ — event rate (total)\",\n      \"type\": \"stat\",\n      \"datasource\": {\n\
+    \        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n\
+    \      \"gridPos\": {\n        \"h\": 4,\n        \"w\": 6,\n        \"x\": 12,\n\
+    \        \"y\": 0\n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n\
+    \          \"unit\": \"reqps\"\n        },\n        \"overrides\": []\n      },\n\
+    \      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"datasource\"\
+    : {\n            \"type\": \"prometheus\",\n            \"uid\": \"prometheus\"\
+    \n          },\n          \"expr\": \"sum(rate(tetragon_events_total[5m]))\"\n\
+    \        }\n      ]\n    },\n    {\n      \"id\": 4,\n      \"title\": \"Tetragon\
+    \ — process_exec rate\",\n      \"type\": \"stat\",\n      \"datasource\": {\n\
+    \        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n\
+    \      \"gridPos\": {\n        \"h\": 4,\n        \"w\": 6,\n        \"x\": 18,\n\
+    \        \"y\": 0\n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n\
+    \          \"unit\": \"reqps\"\n        },\n        \"overrides\": []\n      },\n\
+    \      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"datasource\"\
+    : {\n            \"type\": \"prometheus\",\n            \"uid\": \"prometheus\"\
+    \n          },\n          \"expr\": \"sum(rate(tetragon_events_total{type=\\\"\
+    PROCESS_EXEC\\\"}[5m]))\"\n        }\n      ]\n    },\n    {\n      \"id\": 100,\n\
+    \      \"title\": \"Overview — left Hubble / right Tetragon\",\n      \"type\"\
+    : \"row\",\n      \"collapsed\": false,\n      \"gridPos\": {\n        \"h\":\
+    \ 1,\n        \"w\": 24,\n        \"x\": 0,\n        \"y\": 4\n      },\n    \
+    \  \"panels\": []\n    },\n    {\n      \"id\": 5,\n      \"title\": \"Hubble\
+    \ — flow rate by verdict\",\n      \"type\": \"timeseries\",\n      \"datasource\"\
+    : {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n    \
+    \  },\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"\
+    x\": 0,\n        \"y\": 5\n      },\n      \"fieldConfig\": {\n        \"defaults\"\
+    : {\n          \"unit\": \"reqps\",\n          \"custom\": {\n            \"drawStyle\"\
+    : \"line\",\n            \"fillOpacity\": 10,\n            \"stacking\": {\n \
+    \             \"mode\": \"normal\"\n            }\n          }\n        },\n \
+    \       \"overrides\": []\n      },\n      \"targets\": [\n        {\n       \
+    \   \"refId\": \"A\",\n          \"datasource\": {\n            \"type\": \"prometheus\"\
+    ,\n            \"uid\": \"prometheus\"\n          },\n          \"expr\": \"sum\
+    \ by (verdict) (rate(hubble_flows_processed_total[5m]))\",\n          \"legendFormat\"\
+    : \"{{verdict}}\"\n        }\n      ]\n    },\n    {\n      \"id\": 6,\n     \
+    \ \"title\": \"Tetragon — event rate by type\",\n      \"type\": \"timeseries\"\
+    ,\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\"\
+    : \"prometheus\"\n      },\n      \"gridPos\": {\n        \"h\": 8,\n        \"\
+    w\": 12,\n        \"x\": 12,\n        \"y\": 5\n      },\n      \"fieldConfig\"\
+    : {\n        \"defaults\": {\n          \"unit\": \"reqps\",\n          \"custom\"\
+    : {\n            \"drawStyle\": \"line\",\n            \"fillOpacity\": 10,\n\
+    \            \"stacking\": {\n              \"mode\": \"normal\"\n           \
+    \ }\n          }\n        },\n        \"overrides\": []\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"datasource\": {\n   \
+    \         \"type\": \"prometheus\",\n            \"uid\": \"prometheus\"\n   \
+    \       },\n          \"expr\": \"sum by (type) (rate(tetragon_events_total[5m]))\"\
+    ,\n          \"legendFormat\": \"{{type}}\"\n        }\n      ]\n    },\n    {\n\
+    \      \"id\": 7,\n      \"title\": \"Hubble — drop rate by reason\",\n      \"\
+    type\": \"timeseries\",\n      \"datasource\": {\n        \"type\": \"prometheus\"\
+    ,\n        \"uid\": \"prometheus\"\n      },\n      \"gridPos\": {\n        \"\
+    h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n        \"y\": 13\n      },\n\
+    \      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"reqps\"\
+    ,\n          \"custom\": {\n            \"drawStyle\": \"line\",\n           \
+    \ \"fillOpacity\": 10,\n            \"stacking\": {\n              \"mode\": \"\
+    normal\"\n            }\n          }\n        },\n        \"overrides\": []\n\
+    \      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n    \
+    \      \"datasource\": {\n            \"type\": \"prometheus\",\n            \"\
+    uid\": \"prometheus\"\n          },\n          \"expr\": \"sum by (reason) (rate(hubble_drop_total[5m]))\"\
+    ,\n          \"legendFormat\": \"{{reason}}\"\n        }\n      ]\n    },\n  \
+    \  {\n      \"id\": 8,\n      \"title\": \"Tetragon — process_exec rate by namespace\"\
+    ,\n      \"type\": \"timeseries\",\n      \"datasource\": {\n        \"type\"\
+    : \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"gridPos\"\
+    : {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 12,\n        \"y\"\
+    : 13\n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"\
+    unit\": \"reqps\",\n          \"custom\": {\n            \"drawStyle\": \"line\"\
+    ,\n            \"fillOpacity\": 10,\n            \"stacking\": {\n           \
+    \   \"mode\": \"normal\"\n            }\n          }\n        },\n        \"overrides\"\
+    : []\n      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n\
+    \          \"datasource\": {\n            \"type\": \"prometheus\",\n        \
+    \    \"uid\": \"prometheus\"\n          },\n          \"expr\": \"topk(10, sum\
+    \ by (namespace) (rate(tetragon_events_total{type=\\\"PROCESS_EXEC\\\", namespace!=\\\
+    \"\\\"}[5m])))\",\n          \"legendFormat\": \"{{namespace}}\"\n        }\n\
+    \      ]\n    },\n    {\n      \"id\": 101,\n      \"title\": \"Generic drill-down\
+    \ — left Hubble / right Tetragon\",\n      \"type\": \"row\",\n      \"collapsed\"\
+    : false,\n      \"gridPos\": {\n        \"h\": 1,\n        \"w\": 24,\n      \
+    \  \"x\": 0,\n        \"y\": 21\n      },\n      \"panels\": []\n    },\n    {\n\
+    \      \"id\": 9,\n      \"title\": \"Hubble — DROPPED flows\",\n      \"type\"\
+    : \"logs\",\n      \"datasource\": {\n        \"type\": \"loki\",\n        \"\
+    uid\": \"loki\"\n      },\n      \"gridPos\": {\n        \"h\": 10,\n        \"\
+    w\": 12,\n        \"x\": 0,\n        \"y\": 22\n      },\n      \"options\": {\n\
+    \        \"showTime\": true,\n        \"wrapLogMessage\": true,\n        \"sortOrder\"\
+    : \"Descending\",\n        \"enableLogDetails\": true\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"datasource\": {\n   \
+    \         \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n \
+    \         \"expr\": \"{source=\\\"hubble\\\", verdict=\\\"DROPPED\\\"}\"\n   \
+    \     }\n      ]\n    },\n    {\n      \"id\": 10,\n      \"title\": \"Tetragon\
+    \ — process_exec\",\n      \"type\": \"logs\",\n      \"datasource\": {\n    \
+    \    \"type\": \"loki\",\n        \"uid\": \"loki\"\n      },\n      \"gridPos\"\
+    : {\n        \"h\": 10,\n        \"w\": 12,\n        \"x\": 12,\n        \"y\"\
+    : 22\n      },\n      \"options\": {\n        \"showTime\": true,\n        \"\
+    wrapLogMessage\": true,\n        \"sortOrder\": \"Descending\",\n        \"enableLogDetails\"\
+    : true\n      },\n      \"targets\": [\n        {\n          \"refId\": \"A\"\
+    ,\n          \"datasource\": {\n            \"type\": \"loki\",\n            \"\
+    uid\": \"loki\"\n          },\n          \"expr\": \"{source=\\\"tetragon\\\"\
+    , event_type=\\\"process_exec\\\"} | json binary=\\\"process_exec.process.binary\\\
+    \", ns=\\\"process_exec.process.pod.namespace\\\", pod=\\\"process_exec.process.pod.name\\\
+    \" | line_format \\\"{{.ns}}/{{.pod}} {{.binary}}\\\"\"\n        }\n      ]\n\
+    \    },\n    {\n      \"id\": 102,\n      \"title\": \"Security Lab Scenario —\
+    \ Post-compromise exfiltration evidence\",\n      \"type\": \"row\",\n      \"\
+    collapsed\": false,\n      \"gridPos\": {\n        \"h\": 1,\n        \"w\": 24,\n\
+    \        \"x\": 0,\n        \"y\": 32\n      },\n      \"panels\": []\n    },\n\
+    \    {\n      \"id\": 12,\n      \"title\": \"Hubble — scenario internal flow:\
+    \ attacker-client → vuln-web\",\n      \"type\": \"logs\",\n      \"datasource\"\
+    : {\n        \"type\": \"loki\",\n        \"uid\": \"loki\"\n      },\n      \"\
+    gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n     \
+    \   \"y\": 33\n      },\n      \"options\": {\n        \"showTime\": true,\n \
+    \       \"wrapLogMessage\": true,\n        \"sortOrder\": \"Ascending\",\n   \
+    \     \"enableLogDetails\": true\n      },\n      \"targets\": [\n        {\n\
+    \          \"refId\": \"A\",\n          \"datasource\": {\n            \"type\"\
+    : \"loki\",\n            \"uid\": \"loki\"\n          },\n          \"expr\":\
+    \ \"{source=\\\"hubble\\\", node=\\\"$node\\\"} |= \\\"attacker-client\\\" |=\
+    \ \\\"vuln-web\\\" | json sip=\\\"flow.IP.source\\\", dip=\\\"flow.IP.destination\\\
+    \", dport=\\\"flow.l4.TCP.destination_port\\\", verdict=\\\"verdict\\\", dstpod=\\\
+    \"flow.destination.pod_name\\\", srcpod=\\\"flow.source.pod_name\\\" | line_format\
+    \ \\\"{{.sip}} -> {{.dip}}:{{.dport}} [{{.verdict}}] src={{.srcpod}} dst={{.dstpod}}\\\
+    \"\"\n        }\n      ]\n    },\n    {\n      \"id\": 13,\n      \"title\": \"\
+    Tetragon — scenario runtime cause: curl/dd/python\",\n      \"type\": \"logs\"\
+    ,\n      \"datasource\": {\n        \"type\": \"loki\",\n        \"uid\": \"loki\"\
+    \n      },\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n    \
+    \    \"x\": 12,\n        \"y\": 33\n      },\n      \"options\": {\n        \"\
+    showTime\": true,\n        \"wrapLogMessage\": true,\n        \"sortOrder\": \"\
+    Ascending\",\n        \"enableLogDetails\": true\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"datasource\": {\n   \
+    \         \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n \
+    \         \"expr\": \"{source=\\\"tetragon\\\", node=\\\"$node\\\"} |~ \\\"exfil-scenario|/bin/dd|/usr/bin/curl|/usr/local/bin/python\\\
+    \" | json event=\\\"event_type\\\", kbinary=\\\"process_kprobe.process.binary\\\
+    \", kargs=\\\"process_kprobe.process.arguments\\\", kpod=\\\"process_kprobe.process.pod.name\\\
+    \", kns=\\\"process_kprobe.process.pod.namespace\\\", kmsg=\\\"process_kprobe.message\\\
+    \", ebinary=\\\"process_exec.process.binary\\\", eargs=\\\"process_exec.process.arguments\\\
+    \", epod=\\\"process_exec.process.pod.name\\\", ens=\\\"process_exec.process.pod.namespace\\\
+    \" | line_format \\\"{{if .kbinary}}{{.event}} {{.kns}}/{{.kpod}} {{.kbinary}}\
+    \ {{.kargs}} {{.kmsg}}{{else}}{{.event}} {{.ens}}/{{.epod}} {{.ebinary}} {{.eargs}}{{end}}\\\
+    \"\"\n        }\n      ]\n    },\n    {\n      \"id\": 14,\n      \"title\": \"\
+    Hubble — scenario external flow: vuln-web → receiver/world\",\n      \"type\"\
+    : \"logs\",\n      \"datasource\": {\n        \"type\": \"loki\",\n        \"\
+    uid\": \"loki\"\n      },\n      \"gridPos\": {\n        \"h\": 8,\n        \"\
+    w\": 12,\n        \"x\": 0,\n        \"y\": 41\n      },\n      \"options\": {\n\
+    \        \"showTime\": true,\n        \"wrapLogMessage\": true,\n        \"sortOrder\"\
+    : \"Ascending\",\n        \"enableLogDetails\": true\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"datasource\": {\n   \
+    \         \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n \
+    \         \"expr\": \"{source=\\\"hubble\\\", node=\\\"$node\\\"} |= \\\"$scenario_pod\\\
+    \" |~ \\\"reserved:world|$scenario_external_ip\\\" | json sip=\\\"flow.IP.source\\\
+    \", dip=\\\"flow.IP.destination\\\", dport=\\\"flow.l4.TCP.destination_port\\\"\
+    , verdict=\\\"verdict\\\", dst=\\\"flow.destination.labels\\\", srcpod=\\\"flow.source.pod_name\\\
+    \" | line_format \\\"{{.sip}} -> {{.dip}}:{{.dport}} [{{.verdict}}] src={{.srcpod}}\
+    \ dst={{.dst}}\\\"\"\n        }\n      ]\n    },\n    {\n      \"id\": 15,\n \
+    \     \"title\": \"Tetragon — scenario policy tag only\",\n      \"type\": \"\
+    logs\",\n      \"datasource\": {\n        \"type\": \"loki\",\n        \"uid\"\
+    : \"loki\"\n      },\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\":\
+    \ 12,\n        \"x\": 12,\n        \"y\": 41\n      },\n      \"options\": {\n\
+    \        \"showTime\": true,\n        \"wrapLogMessage\": true,\n        \"sortOrder\"\
+    : \"Ascending\",\n        \"enableLogDetails\": true\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"datasource\": {\n   \
+    \         \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n \
+    \         \"expr\": \"{source=\\\"tetragon\\\", node=\\\"$node\\\"} |= \\\"exfil-scenario\\\
+    \" | json event=\\\"event_type\\\", binary=\\\"process_kprobe.process.binary\\\
+    \", args=\\\"process_kprobe.process.arguments\\\", pod=\\\"process_kprobe.process.pod.name\\\
+    \", ns=\\\"process_kprobe.process.pod.namespace\\\", msg=\\\"process_kprobe.message\\\
+    \" | line_format \\\"{{.event}} {{.ns}}/{{.pod}} {{.binary}} {{.args}} {{.msg}}\\\
+    \"\"\n        }\n      ]\n    },\n    {\n      \"id\": 103,\n      \"title\":\
+    \ \"DPU Enforcement Evidence — manual V2 live proof\",\n      \"type\": \"row\"\
+    ,\n      \"collapsed\": false,\n      \"gridPos\": {\n        \"h\": 1,\n    \
+    \    \"w\": 24,\n        \"x\": 0,\n        \"y\": 49\n      },\n      \"panels\"\
+    : []\n    },\n    {\n      \"id\": 16,\n      \"title\": \"DPU — boundary drop/counter\
+    \ proof\",\n      \"type\": \"text\",\n      \"gridPos\": {\n        \"h\": 8,\n\
+    \        \"w\": 12,\n        \"x\": 0,\n        \"y\": 50\n      },\n      \"\
+    options\": {\n        \"mode\": \"markdown\",\n        \"content\": \"### DPU\
+    \ actuator V2 live proof\\n\\n**Tuple**: `10.34.20.4:* -> 66.241.125.232:443/tcp`\\\
+    n\\n**Path**: `host/Cilium egress -> pf0hpf -> DPU switch domain -> p0 -> external`\\\
+    n\\n**Actuator**: `doca_security_actuator_v2`\\n- DOCA Flow `switch,hws`\\n- root\
+    \ control pipe\\n- action `DROP`\\n- non-shared DPU counter\\n\\n**Observed proof**\\\
+    n- baseline: `receiver_status=200`\\n- during actuator: attacker curl timeout\\\
+    n- DPU counter: `8 packets / 592 bytes`\\n- recovery: `receiver_status=200`\\\
+    n\\nEvidence file: `doca/projects/security-actuator/evidence/security-actuator-v2-live-2026-06-08.md`\"\
+    \n      }\n    },\n    {\n      \"id\": 17,\n      \"title\": \"Evidence chain\
+    \ — Host semantic -> DPU enforcement\",\n      \"type\": \"text\",\n      \"gridPos\"\
+    : {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 12,\n        \"y\"\
+    : 50\n      },\n      \"options\": {\n        \"mode\": \"markdown\",\n      \
+    \  \"content\": \"### How to read this dashboard\\n\\nLeft-side Hubble panels\
+    \ answer:\\n- what flow happened?\\n- source/destination/receiver/world\\n- network\
+    \ datapath result\\n\\nRight-side Tetragon panels answer:\\n- what process/runtime\
+    \ event caused the flow?\\n- scenario tag / syscall context\\n\\nDPU proof answers:\\\
+    n- did the selected boundary tuple get enforced outside the host?\\n- did an independent\
+    \ counter prove the action?\\n\\nCurrent status:\\n- **manual/static tuple proof**\\\
+    n- not yet automated Operator handoff\\n- DPU log/counter not yet streamed into\
+    \ Loki/Prometheus\\n\\nNext packaging step: DPF `DPUService` + Harbor image, then\
+    \ replace this static proof box with live DPU-side metric/log panels.\"\n    \
+    \  }\n    },\n    {\n      \"id\": 11,\n      \"title\": \"JOIN — $node / \\\"\
+    $pod\\\" (hubble+tetragon, time-ordered)\",\n      \"type\": \"logs\",\n     \
+    \ \"datasource\": {\n        \"type\": \"loki\",\n        \"uid\": \"loki\"\n\
+    \      },\n      \"gridPos\": {\n        \"h\": 12,\n        \"w\": 24,\n    \
+    \    \"x\": 0,\n        \"y\": 58\n      },\n      \"options\": {\n        \"\
+    showTime\": true,\n        \"wrapLogMessage\": true,\n        \"sortOrder\": \"\
+    Ascending\",\n        \"enableLogDetails\": true\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"datasource\": {\n   \
+    \         \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n \
+    \         \"expr\": \"{source=~\\\"hubble|tetragon\\\", node=\\\"$node\\\", event_type=~\\\
+    \"process_exec|process_kprobe|\\\"} |= \\\"$pod\\\" | json sip=\\\"flow.IP.source\\\
+    \", dip=\\\"flow.IP.destination\\\", dport=\\\"flow.l4.TCP.destination_port\\\"\
+    , binary=\\\"process_exec.process.binary\\\", kbinary=\\\"process_kprobe.process.binary\\\
+    \", tns=\\\"process_exec.process.pod.namespace\\\", tpod=\\\"process_exec.process.pod.name\\\
+    \", kpod=\\\"process_kprobe.process.pod.name\\\" | line_format \\\"{{if .sip}}HUBBLE\
+    \ {{.sip}}->{{.dip}}:{{.dport}} [{{.verdict}}]{{else}}TETRAGON {{.tns}}/{{.tpod}}{{.kpod}}\
+    \ {{.binary}}{{.kbinary}}{{end}}\\\"\"\n        }\n      ]\n    },\n    {\n  \
+    \    \"id\": 200,\n      \"title\": \"DPU Actuator — boundary enforcement metrics\"\
+    ,\n      \"type\": \"row\",\n      \"collapsed\": false,\n      \"gridPos\": {\n\
+    \        \"h\": 1,\n        \"w\": 24,\n        \"x\": 0,\n        \"y\": 71\n\
+    \      },\n      \"panels\": []\n    },\n    {\n      \"id\": 201,\n      \"title\"\
+    : \"DPU — current-run dropped packets\",\n      \"type\": \"stat\",\n      \"datasource\"\
+    : {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n    \
+    \  },\n      \"gridPos\": {\n        \"h\": 4,\n        \"w\": 8,\n        \"\
+    x\": 0,\n        \"y\": 72\n      },\n      \"fieldConfig\": {\n        \"defaults\"\
+    : {\n          \"unit\": \"packets\"\n        },\n        \"overrides\": []\n\
+    \      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n    \
+    \      \"datasource\": {\n            \"type\": \"prometheus\",\n            \"\
+    uid\": \"prometheus\"\n          },\n          \"expr\": \"max(dpu_security_actuator_current_run_drop_packets{job=\\\
+    \"dpu-security-actuator\\\"})\"\n        }\n      ]\n    },\n    {\n      \"id\"\
+    : 202,\n      \"title\": \"DPU — current-run dropped bytes\",\n      \"type\": \"stat\",\n\
+    \      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\":\
+    \ \"prometheus\"\n      },\n      \"gridPos\": {\n        \"h\": 4,\n        \"\
+    w\": 8,\n        \"x\": 8,\n        \"y\": 72\n      },\n      \"fieldConfig\"\
+    : {\n        \"defaults\": {\n          \"unit\": \"bytes\"\n        },\n    \
+    \    \"overrides\": []\n      },\n      \"targets\": [\n        {\n          \"\
+    refId\": \"A\",\n          \"datasource\": {\n            \"type\": \"prometheus\"\
+    ,\n            \"uid\": \"prometheus\"\n          },\n          \"expr\": \"max(dpu_security_actuator_current_run_drop_bytes{job=\\\
+    \"dpu-security-actuator\\\"})\"\n        }\n      ]\n    },\n    {\n      \"id\"\
+    : 203,\n      \"title\": \"DPU — rule enabled\",\n      \"type\": \"stat\",\n\
+    \      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\":\
+    \ \"prometheus\"\n      },\n      \"gridPos\": {\n        \"h\": 4,\n        \"\
+    w\": 8,\n        \"x\": 16,\n        \"y\": 72\n      },\n      \"fieldConfig\"\
+    : {\n        \"defaults\": {\n          \"unit\": \"bool\"\n        },\n     \
+    \   \"overrides\": []\n      },\n      \"targets\": [\n        {\n          \"\
+    refId\": \"A\",\n          \"datasource\": {\n            \"type\": \"prometheus\"\
+    ,\n            \"uid\": \"prometheus\"\n          },\n          \"expr\": \"max(dpu_security_actuator_rule_enabled{job=\\\
+    \"dpu-security-actuator\\\"})\"\n        }\n      ]\n    },\n    {\n      \"id\"\
+    : 204,\n      \"title\": \"DPU — current-run drops over time\",\n      \"type\": \"\
+    timeseries\",\n      \"datasource\": {\n        \"type\": \"prometheus\",\n  \
+    \      \"uid\": \"prometheus\"\n      },\n      \"gridPos\": {\n        \"h\"\
+    : 8,\n        \"w\": 24,\n        \"x\": 0,\n        \"y\": 76\n      },\n   \
+    \   \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"packets\"\
+    \n        },\n        \"overrides\": []\n      },\n      \"targets\": [\n    \
+    \    {\n          \"refId\": \"A\",\n          \"datasource\": {\n           \
+    \ \"type\": \"prometheus\",\n            \"uid\": \"prometheus\"\n          },\n\
+    \          \"expr\": \"dpu_security_actuator_current_run_drop_packets{job=\\\"dpu-security-actuator\\\
+    \"}\",\n          \"legendFormat\": \"{{src_ip}} -> {{dst_ip}}:{{dst_port}} {{action}}\"\
+    \n        }\n      ]\n    }\n  ]\n}"

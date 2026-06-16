@@ -1,0 +1,27 @@
+apiVersion: provisioning.dpu.nvidia.com/v1alpha1
+kind: DPUFlavor
+metadata:
+  name: bf3-flavor
+  namespace: dpf-operator-system
+spec:
+  # DPU 동작 모드: dpu (일반) 또는 zero-trust
+  dpuMode: dpu
+
+  # 펌웨어 파라미터 (mlxconfig) — 적용 후 DPU 재부팅 필요
+  nvconfig:
+    - device: "*"
+      parameters:
+        - "SRIOV_EN=1"      # SR-IOV 활성화
+        - "NUM_OF_VFS=8"    # PF당 VF 8개
+        - "PF_TOTAL_SF=20"  # Scalable Function 20개
+
+  # DPU 전체 가용 리소스 (BF3 기준)
+  dpuResources:
+    cpu: "16"
+    memory: "32Gi"
+    "nvidia.com/sf": "20"
+
+  # 시스템 예약 리소스 (DPUService에 할당되지 않는 영역)
+  systemReservedResources:
+    cpu: "4"
+    memory: "8Gi"

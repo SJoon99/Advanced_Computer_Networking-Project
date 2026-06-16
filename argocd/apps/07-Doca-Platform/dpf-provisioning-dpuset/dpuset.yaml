@@ -1,0 +1,31 @@
+apiVersion: provisioning.dpu.nvidia.com/v1alpha1
+kind: DPUSet
+metadata:
+  name: bf3-dpuset
+  namespace: dpf-operator-system
+spec:
+  # tempnode-bf3 노드 선택 (dpu-enabled 레이블 기준)
+  dpuNodeSelector:
+    matchLabels:
+      feature.node.kubernetes.io/dpu-enabled: "true"
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+
+  dpuTemplate:
+    spec:
+      bfb:
+        name: bf-bundle-3-2-0      # BFB CR 참조
+      dpuFlavor: bf3-flavor        # DPUFlavor CR 참조
+
+      # Sandbox 환경: 호스트 노드에 영향 최소화
+      nodeEffect:
+        noEffect: true
+
+      # DPU 클러스터 조인 후 노드에 붙을 레이블
+      cluster:
+        nodeLabels:
+          node-role: dpu-worker
+          dpu-model: bf3

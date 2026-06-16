@@ -1,0 +1,4 @@
+apiVersion: v2
+name: doca-platform
+description: DOCA Platform Framework bootstrap apps managed by ArgoCD
+version: 0.1.0

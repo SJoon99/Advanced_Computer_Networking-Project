@@ -1,0 +1,78 @@
+argo:
+  namespace: argocd
+  project: default
+  server: https://kubernetes.default.svc
+  sourceRepo:
+    url: https://github.com/SJoon99/Advanced_Computer_Networking-Project.git
+    branch: main
+
+applications:
+  prometheus:
+    enabled: true
+    namespace: prometheus
+    syncWave: "1"
+    source:
+      chart: prometheus
+      repoURL: https://prometheus-community.github.io/helm-charts
+      targetRevision: 27.26.0
+      helm:
+        valueFiles:
+          - argocd/apps/04-observability/prometheus/values.yaml
+
+  loki:
+    enabled: true
+    namespace: loki
+    syncWave: "2"
+    source:
+      chart: loki
+      repoURL: https://grafana.github.io/helm-charts
+      targetRevision: 7.0.0
+      helm:
+        valueFiles:
+          - argocd/apps/04-observability/loki/values.yaml
+
+  grafana:
+    enabled: true
+    namespace: grafana
+    syncWave: "3"
+    source:
+      chart: grafana
+      repoURL: https://grafana.github.io/helm-charts
+      targetRevision: 10.2.0
+      helm:
+        valueFiles:
+          - argocd/apps/04-observability/grafana/values.yaml
+
+  # Grafana dashboard ConfigMaps (raw manifests) — grafana Helm chart 의 일부가
+  # 아니므로 별도 path-based app 으로 apply. sidecar (grafana/values.yaml 의
+  # sidecar.dashboards.enabled=true) 가 label grafana_dashboard=1 을 watch → import.
+  grafana-dashboards:
+    enabled: true
+    namespace: grafana
+    syncWave: "6"
+    source:
+      path: argocd/apps/04-observability/grafana/dashboards
+
+  vector:
+    enabled: true
+    namespace: vector
+    syncWave: "4"
+    source:
+      chart: vector
+      repoURL: https://helm.vector.dev
+      targetRevision: 0.36.1
+      helm:
+        valueFiles:
+          - argocd/apps/04-observability/vector/values.yaml
+
+  tetragon:
+    enabled: true
+    namespace: tetragon
+    syncWave: "5"
+    source:
+      chart: tetragon
+      repoURL: https://helm.cilium.io
+      targetRevision: 1.7.0
+      helm:
+        valueFiles:
+          - argocd/apps/04-observability/tetragon/values.yaml

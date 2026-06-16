@@ -1,0 +1,17 @@
+apiVersion: provisioning.dpu.nvidia.com/v1alpha1
+kind: DPUCluster
+metadata:
+  name: dpu-cplane-tenant1
+  namespace: dpu-cplane-tenant1
+spec:
+  type: kamaji
+  maxNodes: 10
+  clusterEndpoint:
+    keepalived:
+      # node4 control-plane management NIC confirmed via host inspection
+      interface: eno8
+      # Assumed free VIP on the control-plane management subnet
+      vip: 10.34.20.250
+      virtualRouterID: 126
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""

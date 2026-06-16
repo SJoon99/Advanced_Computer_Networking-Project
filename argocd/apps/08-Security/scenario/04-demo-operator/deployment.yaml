@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: security-actuator-demo-operator
+  namespace: security-lab
+  labels:
+    app: security-actuator-demo-operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: security-actuator-demo-operator
+  template:
+    metadata:
+      labels:
+        app: security-actuator-demo-operator
+        scenario: auto-dpu-actuation
+    spec:
+      serviceAccountName: security-actuator-demo-operator
+      containers:
+      - name: operator
+        image: python:3.12-alpine
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - /opt/operator/demo_controller.py
+        env:
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: DEMO_OPERATOR_ENABLED
+          value: "true"
+        - name: LOKI_URL
+          value: http://loki.loki.svc.cluster.local:3100
+        - name: TETRAGON_QUERY
+          value: '{source="tetragon"} |= "security-lab" |= "vuln-web/exfil"'
+        - name: HUBBLE_QUERY
+          value: '{source="hubble"} |= "66.241.125.232" |= "security-lab"'
+        - name: DPU_VISIBLE_SRC_IP
+          value: "10.34.20.4"
+        - name: DEFAULT_DST_IP
+          value: "66.241.125.232"
+        - name: DEFAULT_DST_PORT
+          value: "443"
+        - name: ACTUATION_DURATION_SEC
+          value: "90"
+        - name: CURRENT_RUN_RESET_DELAY_SEC
+          value: "30"
+        - name: ACTUATION_COOLDOWN_SEC
+          value: "120"
+        - name: POLL_INTERVAL_SEC
+          value: "5"
+        - name: LOOKBACK_SEC
+          value: "45"
+        - name: DPU_SERVICE_NAMESPACE
+          value: dpf-operator-system
+        - name: DPU_SERVICE_NAME
+          value: security-actuator
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        volumeMounts:
+        - name: operator-source
+          mountPath: /opt/operator
+          readOnly: true
+      volumes:
+      - name: operator-source
+        configMap:
+          name: security-actuator-demo-operator
+          defaultMode: 0755

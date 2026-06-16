@@ -1,0 +1,25 @@
+argo:
+  namespace: argocd
+  project: default
+  server: https://kubernetes.default.svc
+  sourceRepo:
+    url: https://github.com/SJoon99/Advanced_Computer_Networking-Project.git
+    branch: main
+
+applications:
+  security-lab:
+    enabled: true
+    namespace: security-lab
+    syncWave: "0"
+    source:
+      path: argocd/apps/08-Security/security-lab
+
+  security-lab-scenario:
+    enabled: true
+    namespace: security-lab
+    syncWave: "1"
+    source:
+      path: argocd/apps/08-Security/scenario
+      directory:
+        recurse: true
+

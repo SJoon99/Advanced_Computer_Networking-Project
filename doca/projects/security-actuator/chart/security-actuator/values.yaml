@@ -1,0 +1,44 @@
+image:
+  repository: nvcr.io/nvidia/doca/doca
+  tag: 3.2.2-devel
+  pullPolicy: IfNotPresent
+
+actuator:
+  enabled: false
+  srcIP: 10.34.20.4
+  dstIP: 66.241.125.232
+  dstPort: 443
+  durationSec: 24
+  requireHit: true
+  repPci: "0000:af:00.0"
+  statsIntervalUs: "3000000"
+  filePrefix: secactv2dpusvc
+  keepAliveAfterExit: true
+  telemetry:
+    enabled: false
+    prometheusEndpoint: ""
+    ipcEnabled: false
+    fileEnabled: false
+    holdAfterRun: false
+    sourceId: security_actuator
+    sourceTag: dpu_security_actuator
+    flushIntervalMs: 1000
+    node: node4
+    cluster: sandbox
+  metrics:
+    textfile:
+      enabled: false
+      path: /run/security-actuator/metrics
+      httpPort: 9092
+    currentRunResetOnExit: true
+    currentRunResetDelaySec: 30
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+    hugepages-2Mi: 1Gi
+  limits:
+    cpu: "2"
+    memory: 4Gi
+    hugepages-2Mi: 1Gi
